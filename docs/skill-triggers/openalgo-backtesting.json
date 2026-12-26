@@ -1,0 +1,25 @@
+{
+  "skill": "openalgo-backtesting",
+  "should": [
+    "Backtest an EMA 20/50 crossover on SBIN daily with Indian charges",
+    "Can I backtest a Bitcoin perpetual strategy with funding fees?",
+    "My strategy made 60% a year with a Sharpe of 3. Can I trust that?",
+    "How do I run a walk-forward test with openalgo.backtest?",
+    "Which parameters are overfitted? I tried 200 combinations and picked the best",
+    "bt.backtest says crypto symbols are not supported yet. What now?"
+  ],
+  "should_not": [
+    {
+      "prompt": "My opening range breakout signals in pandas look too good, do they look ahead?",
+      "belongs_to": "openalgo-python-strategy"
+    },
+    {
+      "prompt": "Write an OpenScript strategy for the Backtest panel on /trading",
+      "belongs_to": "openscript"
+    },
+    {
+      "prompt": "Test my AFL system in AmiBroker with a one bar delay",
+      "belongs_to": "amibroker-afl"
+    }
+  ]
+}

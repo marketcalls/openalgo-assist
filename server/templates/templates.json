@@ -1,0 +1,285 @@
+{
+  "tested_with": {
+    "openalgo": "2.4.1", "vectorbt": "1.2.3", "pandas": "3.1.2", "numpy": "2.5.5",
+    "plotly": "7.3.0", "ccxt": "4.5.99", "openalgo-script": "0.9.0"
+  },
+  "engines": {
+    "openalgo": {
+      "about": "openalgo.backtest, the backtest engine inside the OpenAlgo Python package, for Indian exchanges",
+      "requirements": [
+        "Python 3.12 or newer",
+        "openalgo 2.4.0 or newer (tested with 2.4.1): pip install -U openalgo",
+        "Your own running OpenAlgo server with a valid broker login, or bars stored in Historify"
+      ],
+      "assumptions": [
+        "Orders are decided at the close of a bar and filled at the open of the next one, plus slippage.",
+        "The engine charges the standard Indian costs: brokerage, STT, exchange fees, stamp duty and GST. You can change them.",
+        "Indicators get the bars they need from before the start date, when your broker has them. If not, the strategy waits and says so."
+      ],
+      "limits": [
+        "Indian exchanges only: the engine refuses crypto symbols.",
+        "How far back the bars go depends on your broker."
+      ]
+    },
+    "vectorbt": {
+      "about": "VectorBT, a separate Python package for backtests on arrays, used here for crypto",
+      "requirements": [
+        "Python 3.12 or newer",
+        "vectorbt (tested with 1.2.3) and openalgo 2.1.0 or newer (tested with 2.4.1): pip install -U openalgo vectorbt",
+        "Data: your OpenAlgo server connected to a crypto broker, or public data through ccxt (tested with 4.5.99, pip install ccxt)"
+      ],
+      "assumptions": [
+        "Signals come from closed bars and are traded at the open of the next bar.",
+        "Fees, slippage and funding are example numbers in the settings. Replace them with those of your exchange before you read the result.",
+        "Times are UTC. A daily crypto bar runs from 00:00 to 24:00 UTC, which is 05:30 to 05:30 in India.",
+        "Yearly figures use 365 days, because crypto trades every day."
+      ],
+      "limits": [
+        "No margin call, liquidation or order book is modelled.",
+        "Which intervals exist and how far back the bars go depends on the exchange."
+      ]
+    },
+    "openscript": {
+      "about": "OpenScript, OpenAlgo's own language for studies and strategies on the /trading page",
+      "requirements": [
+        "OpenAlgo with the /trading page and its script editor (checked with openalgo-script 0.9.0)",
+        "A broker login, because the chart loads its bars from your broker"
+      ],
+      "assumptions": ["It works on the symbol and the interval of the chart you put it on."],
+      "limits": [
+        "The /trading page treats the CRYPTO exchange as open around the clock, in UTC. No docs page describes a backtest on a crypto chart yet, so compare the first results with the chart."
+      ]
+    },
+    "python": {
+      "about": "plain Python with the OpenAlgo package, no backtest engine",
+      "requirements": ["Python 3.12 or newer"],
+      "assumptions": [],
+      "limits": []
+    }
+  },
+  "templates": [
+    {
+      "id": "india-ema-crossover",
+      "title": "EMA crossover on daily bars",
+      "markets": ["india"], "engine": "openalgo", "timeframe": "daily, shares kept overnight",
+      "idea": "Buy when a fast average of the price crosses above a slow one, sell when it crosses back. The simplest trend rule, and a good first backtest.",
+      "change_first": ["SYMBOL", "FAST and SLOW", "STOP_PCT", "PERIODS (the two date ranges)"],
+      "requirements": [],
+      "assumptions": ["Long only, one position, 95 percent of the account in each trade."],
+      "limits": ["A daily crossover on one share gives few trades, often fewer than the 30 needed to judge it."],
+      "docs": ["trading-platform/python/backtesting/README.md", "trading-platform/python/backtesting/examples/ema-crossover.md", "trading-platform/python/indicators/trend.md"]
+    },
+    {
+      "id": "india-supertrend",
+      "title": "Supertrend trend following with risk-based size",
+      "markets": ["india"], "engine": "openalgo", "timeframe": "daily, shares kept overnight",
+      "idea": "Hold a share while Supertrend shows an uptrend. Each trade is sized so that the stop-loss costs about one percent of the account.",
+      "change_first": ["SYMBOL", "ATR_PERIOD and MULTIPLIER", "RISK_PCT and STOP_PCT"],
+      "requirements": [],
+      "assumptions": ["Long only: a share cannot be kept short overnight in the Indian cash market."],
+      "limits": ["A price gap can cost more than the stop-loss, so a loss can be larger than RISK_PCT.", "Few trades on daily bars."],
+      "docs": ["trading-platform/python/backtesting/examples/supertrend.md", "trading-platform/python/backtesting/tutorial/04-how-much-to-buy.md", "trading-platform/python/indicators/trend.md"]
+    },
+    {
+      "id": "india-rsi-mean-reversion",
+      "title": "RSI mean reversion with a trend filter",
+      "markets": ["india"], "engine": "openalgo", "timeframe": "daily, trades of a few days",
+      "idea": "Buy a sharp dip (low RSI) in a share that is above its long average, and leave when it has recovered or after a set number of days.",
+      "change_first": ["SYMBOL", "BUY_BELOW and SELL_ABOVE", "TREND", "MAX_BARS"],
+      "requirements": [],
+      "assumptions": ["Long only, 50 percent of the account in each trade."],
+      "limits": ["Many small wins and a few large losses are typical, so the share of winning trades alone says little.", "Charges weigh more on short trades."],
+      "docs": ["trading-platform/python/backtesting/examples/rsi-pullback.md", "trading-platform/python/indicators/momentum.md", "trading-platform/python/backtesting/costs-slippage-and-margin.md"]
+    },
+    {
+      "id": "india-opening-range-breakout",
+      "title": "Opening range breakout, intraday",
+      "markets": ["india"], "engine": "openalgo", "timeframe": "5-minute bars, closed the same day",
+      "idea": "Trade the first close outside the range of the first 15 minutes, up or down, with the stop-loss at the other side of the range and a square-off before the close.",
+      "change_first": ["SYMBOL", "RANGE_BARS", "LAST_ENTRY and SQUARE_OFF", "MAX_RANGE_PCT", "PERIODS"],
+      "requirements": ["5-minute and 1-minute bars of the symbol: the engine uses the 1-minute bars to see when a stop-loss or target was touched"],
+      "assumptions": ["NSE session times in IST, product MIS, no leverage.", "The square-off happens inside the backtest."],
+      "limits": ["One trade on most days: the charges add up fast.", "Many brokers serve only a limited time of minute bars."],
+      "docs": ["trading-platform/python/backtesting/examples/opening-range-breakout.md", "trading-platform/python/backtesting/orders-and-risk.md", "trading-platform/python/backtesting/tutorial/05-intraday.md"]
+    },
+    {
+      "id": "india-vwap-intraday",
+      "title": "VWAP trend, intraday",
+      "markets": ["india"], "engine": "openalgo", "timeframe": "5-minute bars, closed the same day",
+      "idea": "Buy when the price closes back above the volume-weighted average price of the day while the trend rises. Leave on a close below it or at the square-off.",
+      "change_first": ["SYMBOL", "FIRST_ENTRY, LAST_ENTRY and SQUARE_OFF", "TREND", "MAX_TRADES"],
+      "requirements": ["5-minute and 1-minute bars of the symbol: the engine uses the 1-minute bars to see when the stop-loss was touched", "Bars with volume: use a share and not an index"],
+      "assumptions": ["NSE session times in IST, product MIS, long only, no leverage.", "The VWAP starts again every session."],
+      "limits": ["Many trades: the charges can be larger than the gross profit.", "Python prints a warning about single-bar VWAP periods. It comes from the engine's own trial run and not from your bars."],
+      "docs": ["trading-platform/python/indicators/volume.md", "trading-platform/python/backtesting/orders-and-risk.md", "trading-platform/python/backtesting/tutorial/05-intraday.md"]
+    },
+    {
+      "id": "india-index-futures-roll",
+      "title": "Index futures breakout with monthly roll",
+      "markets": ["india"], "engine": "openalgo", "timeframe": "daily, NIFTY futures kept overnight",
+      "idea": "Follow a close outside the channel of the last 20 days, long or short, with one lot of index futures. The backtest moves the position to the next contract before expiry.",
+      "change_first": ["PERIODS (dates for which you hold every contract)", "UNDERLYING", "MARGIN (your broker's figure)", "ENTRY_BARS and EXIT_BARS"],
+      "requirements": ["Daily bars of every monthly contract of the test, stored in Historify while the contracts traded"],
+      "assumptions": ["20 percent of the contract value blocked as margin unless you change it.", "The roll is one session before the last trading day, and both orders are charged."],
+      "limits": ["Without the expired contracts the run stops with a data error: brokers serve a contract only while it trades.", "Few trades in a few months.", "When the tick size of a contract changes during the test, the engine asks you to split the dates."],
+      "docs": ["trading-platform/python/backtesting/futures.md", "trading-platform/python/backtesting/data.md", "trading-platform/python/backtesting/tutorial/07-futures.md"]
+    },
+    {
+      "id": "india-momentum-rotation",
+      "title": "Monthly momentum rotation in several shares",
+      "markets": ["india"], "engine": "openalgo", "timeframe": "daily bars, one decision a month",
+      "idea": "Once a month, rank a list of shares by their return over six months, hold the strongest three in equal parts and sell the rest.",
+      "change_first": ["SYMBOLS", "LOOKBACK", "HOLD", "CASH_BUFFER"],
+      "requirements": ["Daily bars of every share in the list"],
+      "assumptions": ["Equal parts, whole shares, 3 percent kept in cash.", "A share that fell over the period is not bought."],
+      "limits": ["Survivorship bias: a list picked today holds today's winners and makes the past look better than it was.", "A trim or top-up is an order but no closed trade, so the number of closed trades understates the trading."],
+      "docs": ["trading-platform/python/backtesting/examples/rebalancing.md", "trading-platform/python/backtesting/tutorial/10-portfolio-rebalancing.md", "trading-platform/python/backtesting/writing-strategies.md"]
+    },
+    {
+      "id": "india-parameter-sweep",
+      "title": "Parameter sweep with overfitting figures and a held-out period",
+      "markets": ["india"], "engine": "openalgo", "timeframe": "daily",
+      "idea": "Try 25 settings of one rule, read how much of the best result may be luck, and compare the picked setting with a plain one on years that the sweep never saw.",
+      "change_first": ["SYMBOL", "FAST_VALUES and SLOW_VALUES (keep the grid small)", "SWEEP and HELD_OUT dates"],
+      "requirements": ["Run it as a file and not in a notebook cell: the sweep starts worker processes"],
+      "assumptions": ["The sweep ranks by Sharpe ratio after charges.", "The plain setting is written down before the sweep."],
+      "limits": ["The held-out period is honest only once. After you have changed something because of it, it is part of the sweep.", "A low probability of overfitting does not prove that a rule works."],
+      "docs": ["trading-platform/python/backtesting/optimization.md", "trading-platform/python/backtesting/examples/ema-crossover-optimization.md", "trading-platform/python/backtesting/tutorial/09-find-better-settings.md"]
+    },
+    {
+      "id": "india-walk-forward-robustness",
+      "title": "Walk-forward test and robustness checks",
+      "markets": ["india"], "engine": "openalgo", "timeframe": "daily, trades of a few days",
+      "idea": "Pick the settings on past data again and again, count only the months after each pick, and then try to break the result with worse fills, late orders and random price paths.",
+      "change_first": ["SYMBOL", "TREND_VALUES and DIP_VALUES", "FOLDS", "CHECKS (None runs all of them)"],
+      "requirements": ["Run it as a file and not in a notebook cell: the test starts worker processes"],
+      "assumptions": ["70 percent of each fold is used for picking, the rest for testing.", "The checks test the plain setting and not the best one."],
+      "limits": ["The checks judge only a run with at least 30 closed trades that made money. Otherwise they say \"not judged\" and why.", "Passing every check is no proof that the rule will work."],
+      "docs": ["trading-platform/python/backtesting/walk-forward.md", "trading-platform/python/backtesting/robustness.md", "trading-platform/python/backtesting/results-and-reports.md"]
+    },
+    {
+      "id": "crypto-trend-perpetual",
+      "title": "Trend following on a crypto perpetual with funding",
+      "markets": ["crypto"], "engine": "vectorbt", "timeframe": "4-hour bars, around the clock",
+      "idea": "Hold a perpetual long while a fast average is above a slow one and short while it is below, and count the funding that is paid or received on the way.",
+      "change_first": ["SYMBOL and SOURCE", "FEE_PCT, SLIPPAGE_PCT, FUNDING_PCT and FUNDING_HOURS (your exchange's values)", "QTY_STEP", "FAST and SLOW", "POSITION"],
+      "requirements": [],
+      "assumptions": ["Funding is one fixed rate. In reality it changes every time and can turn negative.", "Each position has the same value, half of the starting capital."],
+      "limits": ["OpenAlgo's API documentation has no funding history, so look the rates up at your exchange.", "Profit and loss are counted in the quote currency. A contract that settles in the coin works differently."],
+      "docs": ["crypto/exchanges/README.md", "crypto/exchanges/delta-exchange.md", "api-documentation/v1/data-api/history.md"]
+    },
+    {
+      "id": "crypto-donchian-breakout",
+      "title": "Donchian breakout on crypto spot with a fractional size",
+      "markets": ["crypto"], "engine": "vectorbt", "timeframe": "daily UTC bars, seven days a week",
+      "idea": "Buy when the price closes above the highest high of the last 20 days and sell below the lowest low of the last 10. Coins are bought in fractions.",
+      "change_first": ["SYMBOL and SOURCE", "FEE_PCT and SLIPPAGE_PCT (your exchange's values)", "QTY_STEP", "ENTRY_BARS and EXIT_BARS"],
+      "requirements": [],
+      "assumptions": ["Long only, 50 percent of the cash in each trade.", "Spot has no funding."],
+      "limits": ["Few trades on daily bars.", "Spot symbols differ between brokers, such as BTCUSDT and BTCINR: search for yours first."],
+      "docs": ["crypto/exchanges/README.md", "crypto/exchanges/coindcx.md", "trading-platform/python/indicators/volatility.md"]
+    },
+    {
+      "id": "crypto-parameter-sweep",
+      "title": "Crypto parameter sweep with a held-out period",
+      "markets": ["crypto"], "engine": "vectorbt", "timeframe": "4-hour bars, around the clock",
+      "idea": "Test 25 settings on the older bars, then check on newer bars whether the best one, the plain one and the ranking hold.",
+      "change_first": ["SYMBOL and SOURCE", "the four cost settings (your exchange's values)", "FAST_VALUES and SLOW_VALUES", "SPLIT"],
+      "requirements": [],
+      "assumptions": ["Long only, 50 percent of the cash in each trade.", "Funding is spread evenly over the year."],
+      "limits": ["The held-out period is honest only once.", "A high rank correlation can come from one long trend that covers both periods."],
+      "docs": ["crypto/exchanges/README.md", "api-documentation/v1/data-api/intervals.md", "trading-platform/python/indicators/trend.md"]
+    },
+    {
+      "id": "crypto-walk-forward",
+      "title": "Crypto walk-forward, written out step by step",
+      "markets": ["crypto"], "engine": "vectorbt", "timeframe": "4-hour bars, around the clock",
+      "idea": "Pick the best of six settings on one year of bars, trade it for 90 days, move on and pick again. Only the traded windows count.",
+      "change_first": ["SYMBOL and SOURCE", "the four cost settings (your exchange's values)", "TRAIN_DAYS and TEST_DAYS", "GRID"],
+      "requirements": ["At least about a year and a half of bars"],
+      "assumptions": ["Every window ends flat and pays for its own way out.", "A setting with too few trades in training is not picked. With none left, the window stays in cash."],
+      "limits": ["Bars after the last full window are not used."],
+      "docs": ["crypto/exchanges/README.md", "trading-platform/python/backtesting/walk-forward.md", "api-documentation/v1/data-api/history.md"]
+    },
+    {
+      "id": "signal-scanner",
+      "title": "Scanner that lists signals",
+      "markets": ["india", "crypto"], "engine": "python", "timeframe": "any interval of your broker, daily by default",
+      "idea": "Check one rule on a list of symbols and print only those where it became true on the last closed bar.",
+      "change_first": ["MARKET", "WATCHLIST", "INTERVAL", "the function signals"],
+      "requirements": ["openalgo 2.1.0 or newer (tested with 2.4.1): pip install -U openalgo", "Your own running OpenAlgo server with a valid broker login"],
+      "assumptions": ["A daily share bar counts as closed from 15:30 IST, one of NFO and BFO from 15:45, of CDS from 17:00, of MCX from 23:55, and a daily crypto bar from 24:00 UTC."],
+      "limits": ["OpenAlgo is connected to one broker at a time, so one run covers one market.", "It loads one history for each symbol: a long list takes time and meets the request limits."],
+      "docs": ["api-documentation/v1/data-api/history.md", "trading-platform/python/indicators/README.md", "trading-platform/python/indicators/utility.md"]
+    },
+    {
+      "id": "indicator-dashboard",
+      "title": "Indicator dashboard as a web page",
+      "markets": ["india", "crypto"], "engine": "python", "timeframe": "any interval of your broker, 15 minutes by default",
+      "idea": "One page with candles, two averages, Supertrend, RSI and volume that you can zoom, and the values of the last closed bar as its title.",
+      "change_first": ["SYMBOL and EXCHANGE", "INTERVAL and DAYS", "FILE"],
+      "requirements": ["openalgo 2.1.0 or newer (tested with 2.4.1) and plotly (tested with 7.3.0): pip install -U openalgo plotly", "Your own running OpenAlgo server with a valid broker login"],
+      "assumptions": ["Only closed bars are drawn. A daily bar appears on the day after it."],
+      "limits": ["The page shows the moment you ran the script. Run it again for newer bars."],
+      "docs": ["trading-platform/python/indicators/README.md", "trading-platform/python/indicators/trend.md", "api-documentation/v1/data-api/history.md"]
+    },
+    {
+      "id": "telegram-alert",
+      "title": "Telegram alert on a new closed bar",
+      "markets": ["india", "crypto"], "engine": "python", "timeframe": "intraday bars, 15 minutes by default",
+      "idea": "Watch one symbol and send yourself one Telegram message when a rule becomes true on a bar that has just closed.",
+      "change_first": ["SYMBOL and EXCHANGE", "INTERVAL", "LEVEL", "the function signals"],
+      "requirements": ["openalgo 2.1.0 or newer (tested with 2.4.1): pip install -U openalgo", "Your own running OpenAlgo server with a valid broker login", "The Telegram bot of OpenAlgo running and your account linked with /link", "The environment variable OPENALGO_USERNAME with your OpenAlgo login name"],
+      "assumptions": ["A bar that closed longer ago than one interval gets no message."],
+      "limits": ["The script must keep running, and it remembers the last bar only while it runs.", "\"success\" means that OpenAlgo has queued the message, not that Telegram delivered it."],
+      "docs": ["api-documentation/v1/utilities-api/telegram.md", "trading-platform/telegram.md", "trading-platform/python/indicators/momentum.md"]
+    },
+    {
+      "id": "monte-carlo-cost-stress",
+      "title": "Monte Carlo and cost stress for a list of trades",
+      "markets": ["india", "crypto"], "engine": "python", "timeframe": "any: it reads closed trades and no bars",
+      "idea": "Play a list of trades again in thousands of other orders and draws, and see how much more cost the profit can bear.",
+      "change_first": ["FILE", "CAPITAL", "EXTRA_COST_PCT"],
+      "requirements": ["pandas and numpy (both come with openalgo)", "A CSV file of closed trades, from openalgo.backtest or from VectorBT"],
+      "assumptions": ["Trades are independent of each other.", "The profit of each trade stays the same whatever the account has become."],
+      "limits": ["Trades from VectorBT hold no funding: for a perpetual whose position pays it, the ranges look too good.", "Losses that come in runs look rarer than they are.", "Under 30 trades the ranges mean little."],
+      "docs": ["trading-platform/python/backtesting/robustness.md", "trading-platform/python/backtesting/results-and-reports.md"]
+    },
+    {
+      "id": "openscript-trend-dip-study",
+      "title": "Trend and dip study for the /trading chart",
+      "markets": ["india", "crypto"], "engine": "openscript", "timeframe": "the interval of your chart",
+      "idea": "Draws two averages, marks the bar where RSI climbs back over a level in an uptrend, and raises an alert there.",
+      "change_first": ["the five inputs, in the settings of the study"],
+      "requirements": [],
+      "assumptions": [],
+      "limits": ["A study draws and alerts. It places no order and has no backtest.", "A label can come and go while its bar is still open.", "The alert shows on the open chart as a sound and a desktop notification, not in Telegram."],
+      "docs": ["web:getting-started/first-strategy", "web:alerts/alerts-in-trading", "web:getting-started/the-editor"]
+    },
+    {
+      "id": "openscript-donchian-strategy",
+      "title": "Channel breakout strategy for the Backtest panel",
+      "markets": ["india", "crypto"], "engine": "openscript", "timeframe": "the interval of your chart",
+      "idea": "Buy a close above the highest high of the last 20 bars and leave below the lowest low of the last 10 or at a stop measured in average ranges.",
+      "change_first": ["commission (your own cost)", "Quantity", "the entry and exit lengths"],
+      "requirements": [],
+      "assumptions": ["Long only, orders fill at the open of the next bar.", "commission is an example in percent of the order value, slippage one tick for each order."],
+      "limits": ["The stop is a rule tested on each close: the levels of exit() and order.bracket() are not filled in a backtest.", "The Backtest panel takes at most 100,000 bars and shows money in rupees."],
+      "docs": ["web:strategies/backtesting", "web:strategies/costs-and-fills", "web:strategies/reading-a-report"]
+    }
+  ],
+  "proofs": [
+    { "source": "docs", "file": "trading-platform/python/backtesting/README.md", "quote": "Python 3.12 or newer, and the OpenAlgo library" },
+    { "source": "docs", "file": "trading-platform/python/backtesting/orders-and-risk.md", "quote": "decided at the close of a bar and filled at the open of the next bar, plus slippage" },
+    { "source": "docs", "file": "trading-platform/python/backtesting/orders-and-risk.md", "quote": "as the Indian cash market does not allow an overnight short" },
+    { "source": "docs", "file": "trading-platform/python/backtesting/how-to.md", "quote": "Daily limits (openalgo 2.4.0) stop a strategy for the rest of the day" },
+    { "source": "docs", "file": "trading-platform/python/backtesting/data.md", "quote": "your broker serves a contract's history only while it trades. Historify keeps expired contracts you downloaded" },
+    { "source": "docs", "file": "trading-platform/python/backtesting/futures.md", "quote": "the engine blocks **20 percent of the contract value** unless you give your broker's figure" },
+    { "source": "docs", "file": "trading-platform/python/backtesting/futures.md", "quote": "one session before the last trading day: it closes the old contract and opens the new one, both charged" },
+    { "source": "docs", "file": "trading-platform/python/backtesting/optimization.md", "quote": "The overfitting figures of `bt.optimize` are new in openalgo 2.3.0" },
+    { "source": "docs", "file": "trading-platform/python/backtesting/results-and-reports.md", "quote": "A check needs at least 30 closed trades and a run that made money. Otherwise it says \"not judged\" and why" },
+    { "source": "docs", "file": "api-documentation/v1/utilities-api/telegram.md", "quote": "HTTP 200 means queued, not confirmed delivered" },
+    { "source": "web", "file": "content/script/strategies/exits-and-brackets.md", "quote": "The compiler accepts both calls, and neither protects a position yet" },
+    { "source": "web", "file": "content/script/alerts/alerts-in-trading.md", "quote": "**Delivery is fixed** at Sound and Desktop notification" }
+  ]
+}

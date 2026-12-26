@@ -1,0 +1,21 @@
+{
+  "skill": "openalgo-cli",
+  "should": [
+    "How do I install the openalgo command line tool on Windows?",
+    "Which openalgo command gives me Nifty history as CSV?",
+    "Run openalgo in a cron job every evening and save my positions",
+    "What do the exit codes of the openalgo CLI mean?",
+    "How do I start the OpenAlgo trading terminal in my console, and which keys are there?",
+    "Stream BTCUSDFUT prices in a shell script for 30 seconds with openalgo"
+  ],
+  "should_not": [
+    {
+      "prompt": "Connect ChatGPT to my own OpenAlgo server with MCP",
+      "belongs_to": "openalgo-agent-setup"
+    },
+    {
+      "prompt": "How do I get quotes with the Python SDK?",
+      "belongs_to": "openalgo-api-and-sdk"
+    }
+  ]
+}

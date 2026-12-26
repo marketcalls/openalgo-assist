@@ -1,0 +1,21 @@
+{
+  "skill": "openalgo-agent-setup",
+  "should": [
+    "Connect my OpenAlgo account to ChatGPT",
+    "How do I set up the built-in OpenAlgo Agent with a local model?",
+    "Can the OpenAlgo Agent place orders without asking me?",
+    "OAuth authorization failed: unauthorized_client when I add my OpenAlgo MCP address",
+    "Add the OpenAlgo MCP server to Claude Desktop on my Mac",
+    "Which skills should I install so that Claude Code writes good OpenAlgo strategies?"
+  ],
+  "should_not": [
+    {
+      "prompt": "Send me a Telegram message when Nifty crosses 25000",
+      "belongs_to": "openalgo-alerts"
+    },
+    {
+      "prompt": "Which flag of the openalgo command prints CSV?",
+      "belongs_to": "openalgo-cli"
+    }
+  ]
+}

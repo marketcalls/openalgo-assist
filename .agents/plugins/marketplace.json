@@ -1,0 +1,20 @@
+{
+  "name": "openalgo",
+  "interface": {
+    "displayName": "OpenAlgo"
+  },
+  "plugins": [
+    {
+      "name": "openalgo-assist",
+      "source": {
+        "source": "local",
+        "path": "./plugin"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

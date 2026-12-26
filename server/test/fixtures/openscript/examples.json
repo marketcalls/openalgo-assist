@@ -1,0 +1,147 @@
+[
+ {
+  "from": ".claude/skills/openscript/examples/intraday-session.oscript",
+  "expect": null,
+  "source": "version 1\n\n// INTRADAY, FLAT BY THE CLOSE: enter only inside a window, square off on the\n// session's last bar. This is the shape most intraday strategies actually take,\n// and both halves of it are easy to get wrong.\n//\n// THE WINDOW IS NOT THE SESSION. `session.isIn(\"0925-1500\")` is a window the\n// script states; the session is the instrument's own hours. They are different\n// on purpose: entries stop at 15:00 here so a position has half an hour to be\n// managed, while the square off rides on `session.isLastBar`, which is the\n// session's.\n//\n// The spec is `\"HHMM-HHMM\"` with an optional day list, days 1 for Monday\n// through 7 for Sunday: `\"0925-1500:12345\"` is weekdays only. NOTHING CHECKS\n// THE SPELLING. A malformed spec (\"925-1500\", \"2500-1500\", \"0925-1500:8\")\n// compiles clean and is absent on every bar, so the strategy never enters and\n// nothing reports it. Check the spec by eye, then backtest it on /trading and\n// look for entries in the trade list. A window whose end is before its start\n// crosses midnight, which is what an overnight commodity session needs.\n//\n// SQUARING OFF ON `session.isLastBar` RATHER THAN ON A CLOCK. It is true on the\n// last bar of the SCHEDULED session even when trading stopped early, and it\n// does not wait for a new bar to appear, which would arrive after the close and\n// leave the position overnight. That is the difference between an intraday\n// strategy and an intraday strategy that occasionally is not one.\n//\n// BUT NOT ON THE SERVER, YET. `session.isLastBar` works on /trading and in a\n// backtest. The server runner a deployed strategy runs in states only\n// `session.isFirstBar`, and it refuses a program that reads `session.isLastBar`\n// when it is started. To deploy this, square off on the script's own clock\n// instead, which the runner does serve, with the window ending before the\n// session does:\n//\n//     if not session.isIn(\"0915-1515\")\n//         close()\n//\n// THE SQUARE OFF IS UNCONDITIONAL AND COMES FIRST. `close()` on a flat position\n// sends nothing, so there is no need to test `pos.isFlat` before it, and every\n// test added there is another way to end the day holding something.\n//\n// AND IT TAKES NO TAG. `close(tag)` names the part of the position that tag\n// entered, so a tag no order was placed with is OS7016 at compile time. A\n// square off wants the whole leg, which is `close()` with nothing in it. The\n// check exists because the silent version of this mistake closes a part of a\n// position and reports success.\n\nfast = input(9, \"Fast length\", min = 1, max = 200)\nslow = input(21, \"Slow length\", min = 2, max = 400)\nwindow = input(\"0925-1500\", \"Entry window\")\nlots = input(1, \"Quantity\", min = 1)\n\nstrategy(\"Intraday crossover\", overlay = true, qty = lots)\n\nfastLine = sma(close, fast)\nslowLine = sma(close, slow)\n\nplot(fastLine, \"Fast\", aqua, width = 2)\nplot(slowLine, \"Slow\", orange, width = 2)\n\ncanEnter = session.isIn(window)\n\n// `crossUp` is true on the bar the crossing completes, not while one line is\n// merely above the other. Writing `fastLine > slowLine` here enters on every\n// bar of the move instead of on the one that starts it.\ngoLong = crossUp(fastLine, slowLine) and canEnter\ngoShort = crossDown(fastLine, slowLine) and canEnter\n\n// A VALUE, NOT A CALL. `session.isLastBar` is a `series bool`; writing\n// `session.isLastBar()` is OS2010, because a bool cannot be called.\nif session.isLastBar\n    close()\n\nif goLong and not pos.isLong\n    buy(qty = lots + abs(pos.size), tag = \"Long\")\n\nif goShort and not pos.isShort\n    sell(qty = lots + abs(pos.size), tag = \"Short\")\n"
+ },
+ {
+  "from": ".claude/skills/openscript/examples/long-only.oscript",
+  "expect": null,
+  "source": "version 1\n\n// LONG ONLY: in the market or flat, never short.\n//\n// The shape is two calls that cannot both fire on one bar, and a guard on each\n// so neither repeats. `buy` opens; `close` flattens. Nothing here can take the\n// position past zero, which is what makes it long only rather than a reversal\n// that happens not to have reversed yet.\n\nfastLen = input(10, \"Fast length\", min = 1, max = 200)\nslowLen = input(30, \"Slow length\", min = 1, max = 500)\nlots = input(1, \"Quantity\", min = 1)\n\nstrategy(\"Long only cross\", overlay = true, qty = lots)\n\nfast = ema(close, fastLen)\nslow = ema(close, slowLen)\n\nplot(fast, \"Fast\", aqua, width = 2)\nplot(slow, \"Slow\", orange, width = 2)\n\n// `pos.isFlat` is the guard that makes this idempotent. Without it a second\n// crossing while already long would add to the position, and the strategy would\n// pyramid by accident rather than by declaration.\nif crossUp(fast, slow) and pos.isFlat\n    buy(qty = lots, tag = \"Long\")\n\nif crossDown(fast, slow) and pos.isLong\n    close(tag = \"Long\")\n"
+ },
+ {
+  "from": ".claude/skills/openscript/examples/mtf-ema-crossover.oscript",
+  "expect": null,
+  "source": "version 1\n\n// A MULTI TIMEFRAME STUDY, meant for a 5 minute chart: the 15 minute EMA and\n// the hourly EMA, each computed on its own timeframe's bars, with BUY and SELL\n// labels where the 15 minute line crosses the hourly one, and a step line at\n// the level of the last crossing.\n//\n// A study draws and places no orders. To trade the crossings, the same logic\n// goes into a strategy() with buy and sell calls.\n\nfastTf    = input(\"15m\", \"Fast timeframe\", kind = \"interval\")\nfastLen   = input(20, \"Fast EMA length\", min = 1, max = 500)\nslowTf    = input(\"1h\", \"Slow timeframe\", kind = \"interval\")\nslowLen   = input(20, \"Slow EMA length\", min = 1, max = 500)\nshowLevel = input(true, \"Show the last crossing level\")\nlevelBars = input(75, \"Crossing level length, in bars\", min = 1, max = 5000)\n\nstudy(\"MTF EMA crossover\", overlay = true, precision = 2)\n\n// The EMA is written INSIDE the read, so it is an EMA of 15 minute closes and\n// of hourly closes. ema(close, 20) on the 5 minute chart, read afterwards,\n// would be a 20 bar average of 5 minute closes, which is a different line.\n//\n// The default mode is \"confirmed\": each read holds the value of the last\n// 15 minute or hourly bar that has closed and steps only when the next one\n// closes, so nothing here repaints. Intraday bars are counted from the session\n// open, so on NSE the hourly bars are 09:15 to 10:15, 10:15 to 11:15 and on,\n// and the 09:15 bar enters the hourly EMA on the 10:15 chart bar. Until then\n// the line holds the last hourly bar of the session before. mode = \"developing\"\n// would move with the forming hour instead, and repaint inside it.\nfastEma = req.timeframe(fastTf, ema(close, fastLen))\nslowEma = req.timeframe(slowTf, ema(close, slowLen))\n\nplot(fastEma, \"Fast EMA\", aqua, width = 2, style = \"step\")\nplot(slowEma, \"Slow EMA\", orange, width = 2, style = \"step\")\n\n// Both are absent until enough coarse bars have closed (20 hourly bars is about\n// three sessions), and a cross needs both, so no label fires during warmup.\nbullish = crossUp(fastEma, slowEma)\nbearish = crossDown(fastEma, slowEma)\n\n// The level of a crossing is where the fast line went through the slow one,\n// which is the slow EMA on the bar it happened. var keeps it until the next\n// crossing replaces it; side remembers which way that crossing went, and\n// sinceCross how many bars ago. A crossing weeks old is a level far from the\n// price, and drawing it would stretch the price scale, so the line is drawn\n// for levelBars bars after the crossing: 75 is one NSE session on 5 minutes.\nvar crossLevel: number = none\nvar side = 0\nvar sinceCross = 0\nsinceCross = sinceCross + 1\n\nif bullish\n    crossLevel = slowEma\n    side = 1\n    sinceCross = 0\n    signal(\"BUY \" + text(slowEma, 2), color = lime, at = \"below\", shape = \"label\")\n\nif bearish\n    crossLevel = slowEma\n    side = -1\n    sinceCross = 0\n    signal(\"SELL \" + text(slowEma, 2), color = red, at = \"above\", shape = \"label\")\n\n// Hidden by plotting none, never by wrapping the plot in an if (OS3006).\nplot(showLevel and sinceCross < levelBars ? crossLevel : none, \"Last crossing level\",\n     color = side > 0 ? lime : red, width = 1, style = \"step\")\n"
+ },
+ {
+  "from": ".claude/skills/openscript/examples/short-only.oscript",
+  "expect": null,
+  "source": "version 1\n\n// SHORT ONLY: short or flat, never long.\n//\n// The mirror of the long only shape, and worth having as its own example\n// because the guards are the part that changes. `sell` opens the short and\n// `close` covers it, and the guards are `pos.isFlat` and `pos.isShort`: using\n// `pos.isLong` here, by copying the long version and changing only the call\n// names, produces a strategy that opens and never covers.\n\nlen = input(20, \"Length\", min = 2, max = 500)\nmult = input(2.0, \"Band width\", min = 0.1, max = 10)\nlots = input(1, \"Quantity\", min = 1)\n\nstrategy(\"Short only fade\", overlay = true, qty = lots)\n\nmid = sma(close, len)\nwidth = stdev(close, len) * mult\nupper = mid + width\n\nplot(mid, \"Mean\", gray)\nplot(upper, \"Upper\", red, width = 2)\n\n// A short is opened when price closes back below a band it had left, which is\n// a fade rather than a breakout. `crossDown` is false during warmup, because\n// both of its arguments are absent then, so no guard against warmup is needed:\n// absence is not a crossing.\nif crossDown(close, upper) and pos.isFlat\n    sell(qty = lots, tag = \"Short\")\n\nif crossUp(close, mid) and pos.isShort\n    close(tag = \"Short\")\n"
+ },
+ {
+  "from": ".claude/skills/openscript/examples/stop-and-reverse.oscript",
+  "expect": null,
+  "source": "version 1\n\n// STOP AND REVERSE: always in the market, turning round on each signal.\n//\n// THE SIZE IS WHAT MAKES ONE CALL ENOUGH, and getting it wrong is the trap.\n// `buy` and `sell` move a position BY an amount; they do not set it TO a side.\n// So `sell(qty = lots)` while long one leaves the position flat and never\n// short: a long only strategy wearing a short's clothing, which takes about\n// half the trades and looks plausible in a report.\n//\n// `lots + abs(pos.size)` is the amount that covers what is open and opens the\n// new side in one order. It is correct from flat too, where `pos.size` is zero\n// and the order is simply the entry.\n//\n// One order rather than `close()` then `buy()` also matters at the broker: two\n// orders are two lots of brokerage and two chances to be half filled. The\n// engine still reports it as the two trades it is.\n//\n// THERE IS ALSO `order.reverse()`, AND IT IS NOT THE SAME CALL. It closes what\n// is open and opens the same size the other way, as two orders. So:\n//\n//   order.reverse()                   two orders, new size = the size that was open\n//   buy(qty = lots + abs(pos.size))   one order,  new size = lots\n//\n// They agree only while the open size is already `lots`. They part the moment\n// it is not: after a pyramided entry, or after somebody changes the quantity\n// input mid-run, `order.reverse()` carries the old size forward and this line\n// does not. Neither is the right one in general. Pick the one whose sentence is\n// the sentence you mean, and this script means \"hold `lots`, whichever way\".\n\natrLen = input(10, \"ATR length\", min = 1, max = 200)\nfactor = input(3.0, \"Factor\", min = 0.1, max = 20)\nlots = input(1, \"Quantity\", min = 1)\n\nstrategy(\"Stop and reverse\", overlay = true, qty = lots)\n\n// supertrend answers two series: the band, and the direction. The direction is\n// negative while the trend is up, which is the library's convention and not\n// something this script decides.\ns = supertrend(factor, atrLen)\nband = s[0]\ndir = s[1]\nisLong = dir < 0\n\n// The first bar has no previous direction to compare against, so it can flip\n// neither way. Without this guard the run opens a position on bar zero\n// whichever way the trend happened to start.\nturnedUp = not bar.isFirst and isLong and not isLong[1]\nturnedDown = not bar.isFirst and not isLong and isLong[1]\n\nplot(bar.isFirst ? none : band, \"Supertrend\", isLong ? lime : red, width = 2)\n\nif turnedUp\n    buy(qty = lots + abs(pos.size), tag = \"Up\")\n\nif turnedDown\n    sell(qty = lots + abs(pos.size), tag = \"Down\")\n"
+ },
+ {
+  "from": ".claude/skills/openscript/examples/stop-and-target.oscript",
+  "expect": null,
+  "source": "version 1\n\n// A LONG ENTRY WITH A STOP AND A TARGET, SIZED FROM THE RISK.\n//\n// THE SIZING IS COMPUTED HERE RATHER THAN CALLED. `order.qtyForRisk(risk,\n// entry, stop)` is in the library and is PLANNED: reaching for it is OS2020,\n// which is the compiler telling you the name is real and the call is not.\n// There are ninety five such names, all marked in `reference/library.md`, and\n// this is the one most likely to be reached for by accident because it reads\n// exactly like the call you want.\n//\n// What it would compute is one division, so it is written out:\n//\n//     units = risk / (entry - stop)\n//\n// and `floor` takes it down to a whole number, because a fractional quantity is\n// not an order anybody can send. `max(1, ...)` keeps a wide stop from sizing\n// the trade to zero units, which is a position that is not there at all.\n//\n// `order.bracket` attaches the stop and the target to the entry AS DISTANCES,\n// in the instrument's own price units (`stdlib.md` 17.5). Not as prices: there\n// is no `stop` or `target` argument on this call, and writing one is OS3002.\n// The distance spelling is what `profit` and `loss` mean.\n//\n// Attaching them at the entry rather than on a later bar is the point. A\n// strategy that enters and then waits for the next bar to send its stop is a\n// strategy holding an unprotected position in between, and the bar that gaps is\n// the bar it happens on.\n//\n// THIS BACKTESTS ON /trading AND IS NOT DEPLOYABLE YET. The server runner a\n// deployed strategy runs in cannot send a stop and a target as one order, so it\n// refuses any program that calls `order.bracket` or `exit` when it is started,\n// rather than send the entry unprotected. A strategy meant to run live checks\n// its stop and target on each bar and calls `close(tag = \"Break\")` itself.\n\natrLen = input(14, \"ATR length\", min = 1, max = 200)\nstopMult = input(2.0, \"Stop, in ATRs\", min = 0.1, max = 10)\ntargetMult = input(3.0, \"Target, in ATRs\", min = 0.1, max = 20)\nrisk = input(2000, \"Risk per trade\", min = 1)\n\nstrategy(\"Risk sized breakout\", overlay = true, qty = 1)\n\nspan = atr(atrLen)\npriorHigh = highest(high, 20)\n\nplot(priorHigh, \"20 bar high\", orange)\n\n// `priorHigh[1]` is the high BEFORE this bar. Comparing against `priorHigh`\n// itself cannot break out: this bar's high is already in it.\n//\n// Absent during warmup, and a comparison against an absent value is absent\n// rather than false, so this cannot fire before `atr` and `highest` have run.\nbroke = close > priorHigh[1]\n\nif broke and pos.isFlat\n    stopDistance = span * stopMult\n    targetDistance = span * targetMult\n    units = max(1, floor(risk / stopDistance))\n    buy(qty = units, tag = \"Break\")\n    order.bracket(\"Break\", loss = stopDistance, profit = targetDistance)\n"
+ },
+ {
+  "from": ".claude/skills/openscript/examples/study-bands.oscript",
+  "expect": null,
+  "source": "version 1\n\n// A STUDY: plots and nothing else. It places no orders and holds no position,\n// so `pos.` and `buy` are not available to it and using one is refused at\n// compile time rather than at run time.\n//\n// A study is what a chart adds from its indicator list. A strategy can also be\n// drawn on a chart, but only a study can be added as an ordinary indicator.\n\nlen = input(20, \"Length\", min = 2, max = 500)\nmult = input(2.0, \"Width\", min = 0.1, max = 10)\nshade = input(true, \"Shade between the bands\")\n\nstudy(\"Deviation bands\", overlay = true, precision = 2)\n\nmid = sma(close, len)\nwidth = stdev(close, len) * mult\n\n// Absence propagates: for the first `len - 1` bars `mid` is absent, so `upper`\n// and `lower` are absent too, and the chart draws nothing there rather than\n// drawing a line at zero. That is the behaviour to want.\nupper = mid + width\nlower = mid - width\n\nplot(mid, \"Mean\", gray)\n\n// A plot call answers a handle, and fill() takes two of those rather than two\n// names. Passing the titles as strings is OS3020.\ntop = plot(upper, \"Upper\", aqua, width = 2)\nbottom = plot(lower, \"Lower\", aqua, width = 2)\n\n// A declaration cannot sit inside an `if`: it defines part of the study's fixed\n// shape, and a shape that changed per bar would be a different study on every\n// bar. That is OS3006. To hide one per bar, pass `none` for its value instead.\nfill(top, bottom, shade ? aqua : none, opacity = 0.08)\n"
+ },
+ {
+  "from": "website /script/alerts/overview",
+  "expect": "OS3009",
+  "source": "version 1\n\nstudy(\"Every update\")\n\nif close > open\n    alert(\"Rising\", id = \"rising\", frequency = \"everyUpdate\")\n\nplot(close, \"Close\")\n"
+ },
+ {
+  "from": "website /script/errors/overview",
+  "expect": "OS2001",
+  "source": "// RSI with overbought and oversold levels, drawn in its own pane.\nversion 1\n\nstudy(\"RSI\", precision = 2, range = [0, 100])\n\nlen = input(14, \"Length\", min = 2, max = 200)\nr = rsi(close, len)\n\nlevel(70, \"Overbought\", fade(red, 40))\nlevel(50, \"Middle\", fade(gray, 60))\nlevel(30, \"Oversold\", fade(lime, 40))\n\nplot(rsi(close, lenght), \"RSI\", purple, width = 2)\n"
+ },
+ {
+  "from": "website /script/inputs/inputs",
+  "expect": "OS3007",
+  "source": "version 1\n\nstudy(\"Band\", overlay = true)\n\nuseBand = input(true, \"Use the band\")\nif useBand\n    bandLen = input(20, \"Band length\")\n"
+ },
+ {
+  "from": "website /script/inputs/inputs",
+  "expect": "OS3025",
+  "source": "version 1\n\nstudy(\"Decimals plus one\", precision = input(2, \"Decimals\", min = 0, max = 8) + 1)\nplot(close, \"Close\")\n"
+ },
+ {
+  "from": "website /script/inputs/inputs",
+  "expect": "OS3021",
+  "source": "version 1\n\n// Assigned to no name and given no title: nothing to file the value under.\nstudy(\"Range\", precision = input(2))\nplot(high - low, \"Range\")\n"
+ },
+ {
+  "from": "website /script/inputs/settings-and-style",
+  "expect": "OS3016",
+  "source": "version 1\n\nstudy(\"Backwards\", range = [100, 0])\nplot(rsi(close, 14), \"RSI\")\n"
+ },
+ {
+  "from": "website /script/inputs/settings-and-style",
+  "expect": "OS8007",
+  "source": "version 1\n\nstudy(\"Average\", overlay = true)\nplot(sma(close, 20), \"Average\", precision = 1)\n"
+ },
+ {
+  "from": "website /script/language/script-structure",
+  "expect": "OS2008",
+  "source": "version 1\nstudy(\"First\")\nstudy(\"Second\")\n"
+ },
+ {
+  "from": "website /script/reference/legs",
+  "expect": "OS3023",
+  "source": "version 1\nstrategy(\"Naming a leg too early\", overlay = true, qty = 1)\n\ngoLong = crossUp(ema(close, 9), ema(close, 21))\n\nif goLong and pos.isFlat\n    buy(leg = \"fut\")\n"
+ },
+ {
+  "from": "website /script/reference/legs",
+  "expect": "OS2020",
+  "source": "version 1\nstrategy(\"Trail behind the move\", overlay = true, precision = 2,\n         capital = 500000, qty = 1, qtyType = \"lots\", product = \"intraday\")\n\nstopMult    = input(2.0, \"Initial stop, in ATR\", min = 0.2, max = 20)\ntrailAtr    = input(3.0, \"Trail this far behind, in ATR\", min = 0.2, max = 20)\nactivateAtr = input(1.0, \"Start trailing after this much profit, in ATR\", min = 0.1, max = 20)\n\nleg.relative(\"fut\", \"NIFTY\", \"future\", expiryRank = 0, exchange = \"NFO\")\n\natrValue = atr(14)\ngoLong   = crossUp(ema(close, 9), ema(close, 21))\nready    = not isNone(atrValue)\n\nif goLong and ready and not leg.isOpen(\"fut\")\n    leg.enter(\"fut\", tag = \"entry\")\n    leg.stop(\"fut\", roundToTick(close - stopMult * atrValue))\n    leg.trail(\"fut\", trailAtr * atrValue, activateAt = activateAtr * atrValue)\n\nplot(leg.stopPrice(\"fut\"), \"Stop in force\", red, width = 2, style = \"step\")\n"
+ },
+ {
+  "from": "website /script/reference/orders",
+  "expect": "OS3008",
+  "source": "version 1\nstrategy(\"A side that does not exist\", overlay = true, qty = 1)\n\nif crossUp(close, ema(close, 20))\n    order.place(\"long\", 1, tag = \"entry\")\n"
+ },
+ {
+  "from": "website /script/strategies/orders",
+  "expect": "OS3023",
+  "source": "version 1\nstrategy(\"A leg that does not exist\", overlay = true, qty = 1)\n\ngoLong = crossUp(ema(close, 9), ema(close, 21))\n\nif goLong and pos.isFlat\n    buy(qty = 1, leg = \"main\")\n"
+ },
+ {
+  "from": "website /script/strategies/orders",
+  "expect": "OS7016",
+  "source": "version 1\nstrategy(\"A typo in a tag\", overlay = true, qty = 1)\n\nfast = ema(close, 9)\nslow = ema(close, 21)\ngoLong = crossUp(fast, slow)\ngoFlat = crossDown(fast, slow)\n\nif goLong and pos.isFlat\n    buy(tag = \"entry\")\nelse if goFlat and pos.isLong\n    close(tag = \"entyr\")\n"
+ },
+ {
+  "from": "website /script/strategies/overview",
+  "expect": "OS7001",
+  "source": "version 1\nstudy(\"EMA cross, marked\", overlay = true)\n\nif crossUp(ema(close, 9), ema(close, 21))\n    buy(qty = 1)\n"
+ },
+ {
+  "from": "website /script/strategies/reading-the-books",
+  "expect": "OS2020",
+  "source": "version 1\nstrategy(\"Planned read\", overlay = true)\n\nif crossUp(ema(close, 9), ema(close, 21))\n    buy(tag = \"entry\")\n\nplot(order.filled(\"entry\"), \"Filled so far\")\n"
+ },
+ {
+  "from": "website /script/strategies/reading-the-books",
+  "expect": "OS7016",
+  "source": "version 1\nstrategy(\"A mistyped tag\", overlay = true)\n\ngoLong = crossUp(ema(close, 9), ema(close, 21))\ngoFlat = crossDown(ema(close, 9), ema(close, 21))\n\nif goLong and pos.isFlat\n    buy(tag = \"entry\")\nif goFlat and pos.isLong\n    close(tag = \"entyr\")\n"
+ },
+ {
+  "from": "website /script/strategies/exits-and-brackets",
+  "expect": "OS3010",
+  "source": "version 1\nstrategy(\"Two ways to say one stop\", overlay = true, qty = 1)\n\ngoLong = crossUp(ema(close, 9), ema(close, 21))\n\nif goLong and pos.isFlat\n    buy(tag = \"entry\")\n    exit(tag = \"entry\", stop = close - 10, loss = 10)\n"
+ },
+ {
+  "from": "website /script/writing/limits",
+  "expect": "OS3014",
+  "source": "version 1\n\nstudy(\"Heavy\")\n\nlen = input(20, \"Length\")\nlimits(loops = 5_000_000)\nplot(sma(close, len), \"Average\")\n"
+ },
+ {
+  "from": "website /script/data/higher-timeframes",
+  "expect": "OS8005",
+  "source": "version 1\n\nstudy(\"Three readings of one hour\", overlay = true, precision = 2)\n\ntf = input(\"1h\", \"Coarse interval\", kind = \"interval\")\n\n// Three reads of the same expression, for the comparison. A working study\n// makes one read and reuses the name.\nconfirmed  = req.timeframe(tf, close, mode = \"confirmed\")\ndeveloping = req.timeframe(tf, close, mode = \"developing\")\nlookahead  = req.timeframe(tf, close, mode = \"lookahead\")\n\nconfirmedPlot = plot(confirmed, \"Confirmed\", aqua, width = 2, style = \"step\")\nplot(developing, \"Developing\", orange, width = 2, style = \"step\")\nlookaheadPlot = plot(lookahead, \"Lookahead\", red, width = 2, style = \"step\")\n\n// The shaded gap is how much this study would be cheating if it traded from\n// the red line.\nfill(lookaheadPlot, confirmedPlot, fade(red, 90))\n"
+ },
+ {
+  "from": "website /script/data/higher-timeframes",
+  "expect": "OS8002",
+  "source": "version 1\n\nstudy(\"Unguarded bias\", overlay = true, onUnconfirmed = true)\n\ndayHigh = req.timeframe(\"1D\", high)\nplot(dayHigh, \"Previous high\", aqua, style = \"step\")\n\nif crossUp(close, dayHigh)\n    signal(\"ABOVE YESTERDAY\")\n"
+ },
+ {
+  "from": "website /script/data/repainting",
+  "expect": "OS8011",
+  "source": "version 1\n\n// A meter, not a signal. It records what a read said on the first update of\n// each bar and plots how far the read has moved since.\nstudy(\"Repaint meter\", precision = 4)\n\ntf = input(\"1h\", \"Interval to test\", kind = \"interval\")\n\nwatched = req.timeframe(tf, close, mode = \"developing\")\n\n// live var on purpose: an ordinary var is restored before every re-run of the\n// moving bar, which would erase the very thing being measured.\nlive var seenAt = none\nlive var firstValue = none\n\nif seenAt != time\n    seenAt = time\n    firstValue = watched\n\ndrift = isNone(firstValue) ? none : watched - firstValue\n\nplot(drift, \"Drift since this bar opened\", orange, width = 2)\nlevel(0, \"No drift\", gray)\n"
+ },
+ {
+  "from": "website /script/language/functions",
+  "expect": "OS8001",
+  "source": "version 1\nstrategy(\"Tagged entries\", overlay = true)\n\nfast = ema(close, 9)\nslow = ema(close, 21)\n\n// This looks like one counter for the file. It is two: one per call site.\nfn nextTag() =>\n    var n = 0\n    n += 1\n    \"T\" + text(n, 0)\n\nif crossUp(fast, slow)\n    buy(qty = 1, tag = nextTag())  // counts T1, T2, T3, ...\n\nif crossDown(fast, slow)\n    sell(qty = 1, tag = nextTag())  // also counts T1, T2, T3, ...\n"
+ }
+]

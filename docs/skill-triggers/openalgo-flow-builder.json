@@ -1,0 +1,22 @@
+{
+  "skill": "openalgo-flow-builder",
+  "should": [
+    "Build a Flow workflow that tells me every evening which of my rules became true",
+    "My Flow imported fine but it never runs. Here is the JSON",
+    "My Flow workflow for BTCUSDFUT is active but never runs at night",
+    "Create importable workflow JSON: Supertrend turns up on BTC 1h, then send a Discord message",
+    "What does the marketHours node do and when does it say no?",
+    "Automate a check at 9:30 every weekday without writing code",
+    "How do I use the result of one Flow node inside the message of the next?"
+  ],
+  "should_not": [
+    {
+      "prompt": "Just tell me when Reliance crosses 1500",
+      "belongs_to": "openalgo-alerts"
+    },
+    {
+      "prompt": "Write a Python script that loops over my watchlist every hour",
+      "belongs_to": "openalgo-python-strategy"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "skill": "openalgo-python-strategy",
+  "should": [
+    "Write a Python script that marks where RSI(14) crosses back above 30 while the close is above its 200 day average",
+    "Write a Python scanner that lists Nifty 50 stocks breaking their 20 day high with volume",
+    "How many shares should a script calculate if I want to risk 1% with a 2 ATR stop?",
+    "Build me a Streamlit dashboard with candles and Supertrend for BTCUSDFUT",
+    "My opening range breakout signals in pandas look too good, do they look ahead?",
+    "Python script that watches ETH on 1h candles and messages me when Supertrend flips"
+  ],
+  "should_not": [
+    {
+      "prompt": "How do I fetch 5 minute candles of RELIANCE with the OpenAlgo Python SDK?",
+      "belongs_to": "openalgo-api-and-sdk"
+    },
+    {
+      "prompt": "Run my EMA crossover over the last five years and tell me the Sharpe ratio",
+      "belongs_to": "openalgo-backtesting"
+    },
+    {
+      "prompt": "Which fields does the history endpoint return?",
+      "belongs_to": "openalgo-api-and-sdk"
+    },
+    {
+      "prompt": "I have an idea: buy when RSI recovers from oversold in an uptrend. Help me turn it into clear rules",
+      "belongs_to": "openalgo-quant"
+    }
+  ]
+}

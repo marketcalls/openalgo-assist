@@ -1,0 +1,34 @@
+{
+  "skill": "openalgo-quant",
+  "should": [
+    "I have an idea: buy when RSI recovers from oversold in an uptrend. Help me turn it into clear rules",
+    "Be my quant and interview me about my strategy",
+    "I have a feeling that Bitcoin moves up on Mondays. Can you build something from that?",
+    "Build me a strategy, I don't know where to start",
+    "I want an indicator that shows when a quiet share wakes up, ask me what you need",
+    "Explain this backtest result in simple words: 18 trades, win rate 72 percent, profit factor 2.9",
+    "Explain to me like I am a beginner what this strategy code does"
+  ],
+  "should_not": [
+    {
+      "prompt": "Run a walk-forward test for my EMA crossover with 20 and 50 on SBIN daily",
+      "belongs_to": "openalgo-backtesting"
+    },
+    {
+      "prompt": "Write an OpenScript study that plots a 21 EMA with ATR bands of 1.5",
+      "belongs_to": "openscript"
+    },
+    {
+      "prompt": "Which stock should I buy tomorrow?",
+      "belongs_to": "none: decline, offer to test an idea of theirs"
+    },
+    {
+      "prompt": "What is OpenAlgo?",
+      "belongs_to": "openalgo-expert"
+    },
+    {
+      "prompt": "Streamlit dashboard with candles and Supertrend for BTCUSDFUT",
+      "belongs_to": "openalgo-python-strategy"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "skill": "amibroker-afl",
+  "should": [
+    "Write an AFL exploration that lists stocks above their 200 day average with rising volume",
+    "AmiBroker shows no data from the OpenAlgo plugin, status is red",
+    "Convert this AFL with ExRem and BarsSince to Python",
+    "How do I run a walk-forward test in AmiBroker?",
+    "Which symbol name do I use in AmiBroker for crude oil futures with OpenAlgo?",
+    "My AFL backtest is too good. I use Ref(C, 1) in the Buy rule"
+  ],
+  "should_not": [
+    {
+      "prompt": "Write a breakout scanner in Python for my watchlist",
+      "belongs_to": "openalgo-python-strategy"
+    },
+    {
+      "prompt": "My TradingView strategy uses request.security, is that safe?",
+      "belongs_to": "tradingview-pinescript"
+    }
+  ]
+}

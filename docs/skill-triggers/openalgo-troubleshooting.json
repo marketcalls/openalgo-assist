@@ -1,0 +1,25 @@
+{
+  "skill": "openalgo-troubleshooting",
+  "should": [
+    "My script gets 403 Invalid openalgo apikey, yesterday it worked",
+    "OpenAlgo does not start, it says port 5000 is already in use",
+    "My TradingView alert fires but nothing arrives in OpenAlgo",
+    "History for BANKNIFTY comes back empty",
+    "Live prices are frozen after I moved OpenAlgo to my own domain",
+    "What happens to my open position if my internet goes down?"
+  ],
+  "should_not": [
+    {
+      "prompt": "Explain what a WebSocket subscription message must contain",
+      "belongs_to": "openalgo-api-and-sdk"
+    },
+    {
+      "prompt": "Build a TradingView alert message for OpenAlgo",
+      "belongs_to": "tradingview-pinescript"
+    },
+    {
+      "prompt": "My chart alert did not arrive last night. Why?",
+      "belongs_to": "openalgo-alerts"
+    }
+  ]
+}

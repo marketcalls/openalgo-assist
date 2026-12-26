@@ -1,0 +1,44 @@
+version 1
+
+// CHANNEL BREAKOUT, A STRATEGY FOR THE BACKTEST PANEL OF /trading
+//
+// Idea: buy when a bar closes above the highest high of the last bars, because a new high
+// often starts a longer move. Leave when a bar closes below the lowest low of the last few
+// bars, or when the loss reaches a multiple of the average range (ATR).
+//
+// How it trades: long only, signals at the close of a bar, orders fill at the open of the
+// next one. The stop is a rule tested on each close, so a gap can cost more than the stop.
+//
+// How to use it: open /trading, paste this into a new script, save it, open the Backtest
+// panel and choose the dates. Tune on older dates, then look at newer ones once.
+// A backtest shows the past. It is not a forecast.
+
+// Settings: change these in the panel
+entryLen = input(20, "Entry: highest high of bars", min = 2, max = 500)
+exitLen = input(10, "Exit: lowest low of bars", min = 2, max = 500)
+atrLen = input(14, "ATR length", min = 1, max = 200)
+stopAtr = input(3.0, "Stop, in ATRs below the entry", min = 0.5, max = 20)
+units = input(1, "Quantity (crypto: coins, 0.01 works too)", min = 0.00001)
+
+// Costs. commission is a percent of the value of each order and an EXAMPLE, not your fee:
+// put in what your broker or exchange charges you. slippage is in ticks for each order.
+strategy("Channel breakout", overlay = true, precision = 2, capital = 100000, qty = units,
+    fillOn = "nextOpen", slippage = 1, commissionType = "percent", commission = 0.1)
+
+// [1] is the channel before this bar. With this bar inside, no close could break it.
+top = highest(high, entryLen)[1]
+bottom = lowest(low, exitLen)[1]
+range = atr(atrLen)
+
+plot(top, "Entry level", aqua)
+plot(bottom, "Exit level", orange)
+
+// The stop is fixed on the bar of the signal and stays there while the trade is open.
+var stopAt = 0.0
+
+if pos.isFlat and close > top
+    buy(qty = units, tag = "Long")
+    stopAt = close - stopAtr * range
+
+if pos.isLong and (close < bottom or close < stopAt)
+    close(tag = "Long")

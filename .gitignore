@@ -1,0 +1,10 @@
+node_modules/
+.venv-test/
+sources/
+server/data/
+.wrangler/
+dist/
+# The owner's drafts for the submission: legal texts and notes that are not final.
+submission/
+__pycache__/
+.DS_Store

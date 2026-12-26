@@ -1,0 +1,21 @@
+{
+  "skill": "openalgo-api-and-sdk",
+  "should": [
+    "How do I fetch 5 minute candles of RELIANCE with the OpenAlgo Python SDK?",
+    "Which fields does the option chain endpoint need, and what comes back?",
+    "Write a Node.js client that reads quotes from OpenAlgo",
+    "How do I receive live prices for BTCUSDFUT over the WebSocket?",
+    "How many API requests per second does OpenAlgo allow?",
+    "Is there an OpenAlgo library for Go or Rust?"
+  ],
+  "should_not": [
+    {
+      "prompt": "Get my positions as a CSV file from the terminal with the openalgo command",
+      "belongs_to": "openalgo-cli"
+    },
+    {
+      "prompt": "Backtest an EMA crossover on SBIN for five years",
+      "belongs_to": "openalgo-backtesting"
+    }
+  ]
+}

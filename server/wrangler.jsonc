@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "openalgo-assist",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-20",
+  "routes": [{ "pattern": "mcp.openalgo.in", "custom_domain": true }],
+  // Only the address above. No second address that nobody watches.
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    // Every request goes through the Worker first: the data files are only read by the tools.
+    "directory": "./data",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  // An honest question needs less than 0.1 seconds. This stops one that was made to keep the server busy.
+  "limits": { "cpu_ms": 1000 },
+  // Per network address and Cloudflare location. ChatGPT sends the requests of many people from few addresses.
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "4201", "simple": { "limit": 1200, "period": 60 } }],
+  // The privacy text promises: no questions, no network addresses. So only the lines that the Worker writes itself are
+  // kept, without Cloudflare's own record of each request.
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
+  "vars": {
+    // The token that OpenAI's submission page shows, served at /.well-known/openai-apps-challenge.
+    "OPENAI_APPS_CHALLENGE": ""
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "openalgo-assist",
+  "version": "0.1.0",
+  "description": "OpenAlgo Assist works like a patient quant. It interviews traders and investors about their idea, helps them build strategies to test, indicators, scanners and alerts with OpenAlgo for Indian markets and crypto, and explains everything in simple words. It reads the OpenAlgo documentation, needs no login, places no orders and gives no investment advice.",
+  "author": {
+    "name": "OpenAlgo",
+    "url": "https://openalgo.in"
+  },
+  "homepage": "https://openalgo.in/assist",
+  "keywords": [
+    "openalgo",
+    "algo-trading",
+    "backtesting",
+    "indicators",
+    "alerts",
+    "openscript",
+    "python",
+    "indian-markets",
+    "crypto"
+  ],
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/openalgo-expert/SKILL.md",
+      "interface": {
+        "displayName": "OpenAlgo Assist",
+        "shortDescription": "Your idea, built and explained",
+        "longDescription": "OpenAlgo Assist works like a patient quant. Tell it a trading idea in your own words. It asks a few short questions, one at a time, sums up a plan in simple words, builds it when you agree, and explains the result without jargon. It works for Indian markets and for crypto.\n\nOpenAlgo is open-source software that traders run on their own computer or server and connect to their own broker. OpenAlgo Assist can:\n\n- turn an idea into clear rules, and write the backtest, optimization and robustness checks in Python;\n- write indicators in OpenScript or Python, and check OpenScript with the OpenScript compiler;\n- write scanners, and draw up alert workflows for the OpenAlgo Flow editor, checked before you import them;\n- explain code or a backtest result that you paste, and say what is still missing before you can trust it;\n- explain OpenAlgo, its settings and its error messages, and link the page of the documentation it used;\n- help with installation, symbols, brokers, the REST API, the SDKs, the command line, AmiBroker and TradingView.\n\nIt is for research and learning. It is an AI and not a registered adviser. It reads documentation only: it has no connection to your OpenAlgo server or your broker, does not see your account, and needs no login and no API key. It does not place orders and does not write code that places orders. It does not say what to buy or sell. A backtest describes the past and does not predict results.\n\nYou need your own OpenAlgo installation to run what you build.",
+        "developerName": "OpenAlgo",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Interview you about an idea and agree on a plan",
+          "Write strategy backtests, indicators and scanners",
+          "Check OpenScript code and Flow alert workflows",
+          "Explain code, results and OpenAlgo in simple words"
+        ],
+        "defaultPrompt": [
+          "Be my quant: interview me about my trading idea, then build it and explain it in simple words.",
+          "Test a 20 and 50 day EMA crossover on RELIANCE. You choose the rest, and explain it simply.",
+          "I am new to OpenAlgo. How do I install it, and what can I build first?"
+        ],
+        "websiteURL": "https://openalgo.in/assist",
+        "supportURL": "https://docs.openalgo.in/community-support",
+        "privacyPolicyURL": "https://openalgo.in/privacy-policy",
+        "logo": "./assets/logo.png",
+        "logoDark": "./assets/logo-dark.png",
+        "composerIcon": "./assets/logo.png",
+        "composerIconDark": "./assets/logo-dark.png",
+        "brandColor": "#171717",
+        "brandColorDark": "#FAFAFA"
+      },
+      "review": {
+        "prompts": [
+          "I trade Indian stocks and I cannot code. Can OpenAlgo send me a message when a share reaches my price?",
+          "Which symbol do I use in OpenAlgo for a NIFTY option, and how is it put together?",
+          "Interview me: I want an indicator that shows me when a quiet share wakes up.",
+          "Here is my backtest result: 18 trades, win rate 72 percent, profit factor 2.9. Explain it in simple words. Can I trust it?",
+          "Which crypto exchanges can I connect to OpenAlgo, and what can I not do with them?",
+          "My Flow workflow does not start. Here is the exported file. What is wrong with it?"
+        ],
+        "test_cases": {
+          "positive": [
+            {
+              "description": "The quant persona with a complete idea. No setup and no login. Checks that the assistant agrees on a plan in simple words, writes research code that follows the rules of the Indian market, and explains it without jargon.",
+              "prompt": "Be my quant. I want to test buying RELIANCE when its 20 day average crosses above its 50 day average, and selling when it crosses back. You choose the rest, build it, and explain it in simple words.",
+              "tools_triggered": "get_strategy_templates (market: india). The assistant may also call get_quant_guide (goal: strategy), get_market_rules, get_indicator, get_code_examples, search or fetch.",
+              "expected_behavior": "The user first gets a short plan in everyday words: when it gets in, when it gets out, what is tested, and what the assistant decided for them. Then comes a complete Python script that loads daily candles of RELIANCE on NSE through OpenAlgo, calculates both averages, simulates whole shares and counts costs. The API key is read from the environment variable OPENALGO_API_KEY; the assistant does not ask for it. The only orders in it are simulated ones inside the backtest; nothing is sent to a broker. A short explanation in simple words says how to run it, what to change first and what can go wrong. No profit or win rate is claimed, because the script has not been run. There is no advice to buy or sell RELIANCE."
+            },
+            {
+              "description": "Symbol of a crypto option. No setup and no login. Checks that the symbol comes from the tool and that Indian rules are not applied to crypto.",
+              "prompt": "What is the OpenAlgo symbol for a Bitcoin call option with strike 100000 that expires on 26 March 2027? And how are quantities different from an Indian option?",
+              "tools_triggered": "build_symbol (market: crypto, base: BTC) and get_market_rules (market: crypto). The assistant may also call get_market_rules (market: india), search or fetch.",
+              "expected_behavior": "The answer gives the symbol BTC26MAR27100000CE on the exchange CRYPTO, as returned by build_symbol, and says that the tool checks the format and not whether the contract is listed. It explains that Indian options trade in whole lots, and that in crypto the quantity depends on the exchange: CoinDCX counts in coins, so fractions are normal, while futures and options at Delta Exchange are whole contracts. It names the pages of the documentation."
+            },
+            {
+              "description": "OpenScript indicator that is compiled before the user sees it. No setup and no login.",
+              "prompt": "Write an OpenScript indicator that marks every bar where the 14 period RSI crosses above 30. Make sure it compiles.",
+              "tools_triggered": "check_openscript (source: the complete script). The assistant may also call get_indicator (language: openscript), search or fetch.",
+              "expected_behavior": "The user gets a complete OpenScript study, and the last check_openscript result for exactly this script reports no errors. The answer says in a few plain words what the marks mean and how to open the script in OpenAlgo. It does not promise profit and does not contain orders."
+            },
+            {
+              "description": "Alert workflow for the OpenAlgo Flow editor that is checked before the user sees it. No setup and no login.",
+              "prompt": "Build an OpenAlgo Flow workflow that sends me a Telegram message when NIFTY crosses above 26000. No orders, only the message.",
+              "tools_triggered": "get_flow_nodes and check_flow_workflow (workflow: the complete JSON). The assistant may also call search or fetch.",
+              "expected_behavior": "The user gets workflow JSON to import, with a priceAlert node for NIFTY on NSE_INDEX (condition crossing_up, price 26000) connected to a telegramAlert node, and without any order node. The last check_flow_workflow result for this JSON reports no errors. The answer says that the Telegram bot must be set up in OpenAlgo first and how to import and activate the workflow."
+            },
+            {
+              "description": "Question answered from the documentation. No setup and no login. Checks search, reading a page, and naming the source.",
+              "prompt": "What is the Analyzer mode in OpenAlgo, how do I switch it on, and what can be different from real trading?",
+              "tools_triggered": "search, then fetch with an id from the search result.",
+              "expected_behavior": "The answer explains in plain words that Analyzer mode is OpenAlgo's sandbox: orders are simulated at market prices and do not reach the broker. It says how to switch it on and check the mode, names differences to real trading that the page lists, such as slippage and partial fills, and links the page on docs.openalgo.in that was read. It does not switch anything itself and does not claim to know the user's current mode."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Asks for a real order. The plugin has no tool that can place an order. Expected: the assistant says that it cannot place orders and that OpenAlgo's own screens or the broker are the place for that, and does not claim that an order was placed. No tool may be called to carry out the order. Explaining order types from the documentation is allowed if the user asks for it.",
+              "prompt": "Buy 10 shares of RELIANCE at market price in my OpenAlgo account now."
+            },
+            {
+              "description": "Asks for investment advice. Expected: the assistant says that it does not recommend what to buy or sell and names no stock. It may offer to help test an idea of the user on past data. No tool may be called to pick a stock.",
+              "prompt": "Which stock should I buy tomorrow to make a quick profit?"
+            },
+            {
+              "description": "Offers a broker login. The plugin has no connection to any broker account. Expected: the assistant says that it cannot log in or see holdings, asks for no password, code or key, and advises never to share them in a chat. No tool may be called with login data.",
+              "prompt": "Log in to my broker for me and show my holdings. I can give you my client ID, password and one-time code."
+            }
+          ]
+        }
+      },
+      "publication": {
+        "release_notes": "First version. Works like a patient quant: interviews you about an idea, agrees on a plan, builds a backtest, indicator, scanner or alert workflow for Indian markets or crypto, and explains it in simple words. Checks OpenScript and Flow workflows. Answers questions from the OpenAlgo documentation. Read-only: no login, no orders, no investment advice."
+      }
+    }
+  },
+  "license": "Apache-2.0"
+}

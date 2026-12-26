@@ -1,0 +1,36 @@
+version 1
+
+// TREND AND DIP, A STUDY (it draws and alerts, it sends no order)
+//
+// Idea: in a rising market a short dip is often bought back. The two averages show the
+// trend, RSI shows the dip. A label appears on the bar where RSI climbs back over the
+// level while the trend is up.
+//
+// How to use it: open /trading, create a new script in the editor, paste this and save it.
+// It works on any symbol and interval of your broker, Indian or crypto.
+// A label describes a closed bar. It is not a recommendation.
+
+// Settings: change these in the settings of the study
+fastLen = input(20, "Fast average", min = 2, max = 200)
+slowLen = input(50, "Slow average", min = 3, max = 500)
+rsiLen = input(14, "RSI length", min = 2, max = 100)
+dip = input(40, "Dip: RSI under", min = 5, max = 60)
+shade = input(true, "Shade the trend")
+
+study("Trend and dip", overlay = true, precision = 2)
+
+fast = ema(close, fastLen)
+slow = ema(close, slowLen)
+strength = rsi(close, rsiLen)
+upTrend = fast > slow
+
+fastLine = plot(fast, "Fast average", aqua, width = 2)
+slowLine = plot(slow, "Slow average", orange, width = 2)
+fill(fastLine, slowLine, shade ? (upTrend ? green : red) : none, opacity = 0.08)
+
+// While a bar is still open its label can come and go: wait for the close. The chart checks
+// the alert when a bar closes, at most once for each bar.
+back = crossUp(strength, dip)
+if upTrend and back
+    signal("DIP", lime, at = "below")
+    alert("Dip in an uptrend: RSI is back over the level", id = "dip")

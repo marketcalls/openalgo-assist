@@ -1,0 +1,26 @@
+{
+  "skill": "tradingview-pinescript",
+  "should": [
+    "Write a Pine Script v6 strategy with an EMA crossover and a daily trend filter",
+    "Why does my TradingView indicator repaint?",
+    "Convert this Pine Script to OpenScript",
+    "Build a TradingView alert message for OpenAlgo",
+    "What is NSE:NIFTY1! called in OpenAlgo?",
+    "How does a TradingView webhook reach my OpenAlgo server?",
+    "Update this version 4 Pine Script to version 6"
+  ],
+  "should_not": [
+    {
+      "prompt": "Write a new study for the /trading chart in OpenAlgo",
+      "belongs_to": "openscript"
+    },
+    {
+      "prompt": "My TradingView alert fires but nothing arrives in OpenAlgo",
+      "belongs_to": "openalgo-troubleshooting"
+    },
+    {
+      "prompt": "Which exchange code do Nifty options have in OpenAlgo?",
+      "belongs_to": "openalgo-symbols-and-orders"
+    }
+  ]
+}

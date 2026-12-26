@@ -1,0 +1,25 @@
+{
+  "skill": "openscript",
+  "should": [
+    "Write an OpenScript study with a volatility band and a label when price closes back inside",
+    "The OpenScript compiler says OS2002: close is already declared. What does that mean?",
+    "Make a strategy I can test in the Backtest panel of /trading",
+    "Port this Python indicator to a .oscript file for the OpenAlgo chart",
+    "How do I read the daily EMA on a 5 minute chart in OpenScript without repainting?",
+    "My OpenScript strategy with exit() never hits its stop in the backtest"
+  ],
+  "should_not": [
+    {
+      "prompt": "Convert this Pine Script to OpenScript",
+      "belongs_to": "tradingview-pinescript"
+    },
+    {
+      "prompt": "Fix this Pine Script, it repaints on TradingView",
+      "belongs_to": "tradingview-pinescript"
+    },
+    {
+      "prompt": "Write a JavaScript indicator with registerIndicator for the picker",
+      "belongs_to": "openalgo-charts"
+    }
+  ]
+}

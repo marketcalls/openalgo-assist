@@ -1,0 +1,21 @@
+{
+  "skill": "openalgo-expert",
+  "should": [
+    "What is OpenAlgo and what do I need to start with it?",
+    "Should I use OpenAlgo Desktop, the web version on my PC, or a server?",
+    "I trade Bitcoin futures on Delta Exchange. Can OpenAlgo do that, and what is different from Indian brokers?",
+    "Which of these fits me: Flow, OpenScript, Python or TradingView alerts? I cannot code.",
+    "Does OpenAlgo support Dhan for MCX, and does it cost anything?",
+    "What is new in the latest OpenAlgo version?"
+  ],
+  "should_not": [
+    {
+      "prompt": "OpenAlgo says 403 Invalid openalgo apikey since this morning",
+      "belongs_to": "openalgo-troubleshooting"
+    },
+    {
+      "prompt": "Write me a Python scanner for Nifty 50 stocks above their 200 day average",
+      "belongs_to": "openalgo-python-strategy"
+    }
+  ]
+}

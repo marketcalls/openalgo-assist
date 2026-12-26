@@ -1,0 +1,22 @@
+{
+  "skill": "openalgo-symbols-and-orders",
+  "should": [
+    "What is the OpenAlgo symbol for the Nifty 24500 call expiring on 29 December?",
+    "How do I write the Bitcoin perpetual future on the CRYPTO exchange?",
+    "What does BANKNIFTY29DEC26FUT mean, part by part?",
+    "What is the difference between MIS, NRML and CNC?",
+    "I want to hold 0.05 BTC on Delta Exchange. What quantity is that?",
+    "When does an SL order trigger and what is the difference to SL-M?",
+    "What is the lot size of a SENSEX option and until what time can I trade it?"
+  ],
+  "should_not": [
+    {
+      "prompt": "Which fields does the quotes endpoint return?",
+      "belongs_to": "openalgo-api-and-sdk"
+    },
+    {
+      "prompt": "Build a workflow that messages me when BTCUSDFUT crosses 100000",
+      "belongs_to": "openalgo-flow-builder"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "skill": "openalgo-alerts",
+  "should": [
+    "Send me a Telegram message when Nifty crosses 25000",
+    "How do I connect WhatsApp to OpenAlgo for alerts?",
+    "Alert me on Discord when RSI goes above 70 on my chart",
+    "My chart alert did not arrive last night. Why?",
+    "I want to be told when Bitcoin falls below 60000, also at night",
+    "Can OpenAlgo post a message to our Slack channel from my script?"
+  ],
+  "should_not": [
+    {
+      "prompt": "Build the whole workflow JSON with three conditions and a Slack message",
+      "belongs_to": "openalgo-flow-builder"
+    },
+    {
+      "prompt": "My alertcondition in Pine fires twice on the same bar",
+      "belongs_to": "tradingview-pinescript"
+    }
+  ]
+}

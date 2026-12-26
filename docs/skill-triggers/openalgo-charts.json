@@ -1,0 +1,21 @@
+{
+  "skill": "openalgo-charts",
+  "should": [
+    "Show a candlestick chart with OpenAlgo data in my React app",
+    "How do I install openalgo-charts and draw the first chart?",
+    "My openalgo-charts container stays empty, no error in the console",
+    "Write a JavaScript indicator file for strategies/indicators",
+    "Add trend line drawing and Fibonacci to my own trading web page",
+    "How do I feed live candles into openalgo-charts without exposing my API key?"
+  ],
+  "should_not": [
+    {
+      "prompt": "Write an indicator for the /trading chart in OpenAlgo's own language",
+      "belongs_to": "openscript"
+    },
+    {
+      "prompt": "Plot SBIN with moving averages in a Python notebook",
+      "belongs_to": "openalgo-python-strategy"
+    }
+  ]
+}
