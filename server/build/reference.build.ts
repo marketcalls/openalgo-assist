@@ -176,7 +176,7 @@ const LIMIT_PROOFS = [
   "| `SECTOR_ROTATION_API_RATE_LIMIT` | 30 per minute | `/api/v1/sectorrotation`, `/api/v1/sectorrotation/options` |",
   "| (hard-coded) | 5 per minute | `/api/v1/telegram/broadcast` |",
   "| `WHATSAPP_RATE_LIMIT` | 30 per minute | `/api/v1/whatsapp/notify` |",
-  "| Per Second | 50 per second | All other API endpoints including market data |",
+  "| Per Second | 100 per second | All other API endpoints including market data |",
   "| Per Second | 10 per second | Position-aware smart order operations |",
 ];
 
@@ -470,7 +470,9 @@ const rightWords = (file: string, text: string) => correctionsIn("docs", file, t
 
 /** The code of an order is on the page. The request examples of an entry show the fields, and that is enough to explain it. */
 const withoutOrderCode = (text: string, page: string) =>
-  text.replace(/```[^\n]*\n([\s\S]*?)```/g, (block, code: string) => (sendsOrders(code) || orderBody(code) ? `[order code left out: it is on ${page}]` : block));
+  text.replace(/```([^\n]*)\n([\s\S]*?)```/g, (block, language: string, code: string) =>
+    !/^(?:env|dotenv)$/i.test(language.trim()) && (sendsOrders(code) || orderBody(code)) ? `[order code left out: it is on ${page}]` : block,
+  );
 
 /** Shortens the longest free text until the entry fits. */
 function fit(entry: Record<string, unknown> & { about?: string }, page: string): void {
@@ -502,7 +504,12 @@ for (const [key, op] of operations) {
   const fields = body ? specFields(body) : specFields({ properties: Object.fromEntries((op.parameters ?? []).map((p) => [p.name, { ...p.schema, description: p.description }])), required: (op.parameters ?? []).filter((p) => p.required).map((p) => p.name) });
 
   const exchange = fields.find((f) => f.name === "exchange");
-  if (key === "GET /instruments" && exchange) exchange.required = true;
+  if (key === "GET /instruments" && exchange) {
+    // The OpenAPI file says "all exchanges or one exchange", but the server refuses a request without `exchange`.
+    exchange.required = true;
+    op.summary = "Download instruments of one exchange";
+    op.description = "Download the instrument master of one exchange. `exchange` is required: without it the server answers with HTTP 400, so for all contracts send one request for each exchange. With format=csv the response is a CSV file instead of JSON.";
+  }
 
   // The first table explains the fields of the request. A later one goes on with them, or explains the items of a list.
   const described = new Map<string, PageParts["request"][number][number]>();

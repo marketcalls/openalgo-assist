@@ -186,9 +186,9 @@ export const india: MarketFacts = {
         ],
       },
       {
-        text: "Margin and leverage come from the broker and depend on the product and the contract. The margin endpoint asks the broker; brokers without that function answer with HTTP 501.",
+        text: "Margin and leverage come from the broker and depend on the product and the contract. The margin endpoint asks the broker; brokers without that function answer with HTTP 501 or 404.",
         page: MARGIN,
-        proofs: [docs(MARGIN, "Brokers without a `margin_api` module return HTTP 501")],
+        proofs: [docs(MARGIN, "A broker that offers no margin calculation returns HTTP 501. A broker for which OpenAlgo has no `margin_api` module at all")],
       },
       {
         text: "Sandbox mode starts with its own leverage values, which you can change on the sandbox page: 5x for MIS shares, 1x for CNC, 10x for futures, 1x for options. They say nothing about your broker's margin.",
@@ -225,11 +225,11 @@ export const india: MarketFacts = {
         ],
       },
       {
-        text: "Lot size, tick size and freeze quantity change and differ per contract. Read `lotsize`, `tick_size` and `freeze_qty` of the exact contract from the symbol endpoint. Never use a number from memory.",
+        text: "Lot size, tick size and freeze quantity change and differ per contract. Read `lotsize`, `tick_size` and `freeze_qty` of the exact contract from the symbol endpoint. Never use a number from memory. A `freeze_qty` of 0 means that OpenAlgo knows no limit for that symbol, not that the limit is zero.",
         page: SYMBOL,
         proofs: [
           docs(SYMBOL, "Derivative sizes vary; do not size current orders from a static underlying table"),
-          docs(SYMBOL, "| freeze_qty | number | Maximum quantity per order (for F&O) |"),
+          docs(SYMBOL, "| freeze_qty | number | Maximum quantity per order (for F&O). `0` means that OpenAlgo knows no limit for this symbol, not that the limit is zero."),
         ],
       },
       {

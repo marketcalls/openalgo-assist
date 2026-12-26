@@ -112,12 +112,6 @@ export const CORRECTIONS: Correction[] = [
   { source: "docs", file: "trading-platform/r.md", at: "custom intervals (for example `2m`, `3h`, `W`, `2W`, `M`, `Q`)", ...NO_2W },
   { source: "docs", file: "trading-platform/matlab.md", at: "custom intervals (for example `2m`, `3h`, `W`, `2W`, `M`, `Q`)", ...NO_2W },
   {
-    source: "docs", file: "api-documentation/v1/http-status-codes.md", at: "Broker module, symbol, order, or linked messaging user not found",
-    right: "A symbol that OpenAlgo does not know gives HTTP 400 on quotes, depth and history, with a message that names the symbol. Only the symbol endpoint answers with 404.",
-    proofs: [server("restx_api/quotes.py", "success, response_data, status_code = get_quotes(")],
-    seen: "services/quotes_service.py:121, depth_service.py:88, history_service.py:134 and symbol_service.py:77 of commit 1c8cb665d",
-  },
-  {
     source: "docs", file: "symbol-format.md", at: "* **NCO:** `NCO` for NSE Commodities", missing: "`CRYPTO`",
     right: "This list leaves out NCDEX (commodities), MCX_INDEX (indices of MCX, prices only) and CRYPTO (Delta Exchange and CoinDCX). Crypto symbols are BTCUSDFUT for a perpetual future and BTC, the date, the strike and CE or PE for an option, such as BTC19DEC2644500CE.",
     proofs: [docs("api-documentation/v1/order-constants.md", "* NCDEX: NCDEX Commodity"), docs("api-documentation/v1/order-constants.md", "* MCX\\_INDEX: MCX Index"), docs(COINDCX, "`BTC19DEC2644500CE`"), docs(COINDCX, "`BTCUSDFUT`")],
@@ -127,11 +121,6 @@ export const CORRECTIONS: Correction[] = [
     right: "Newer versions also have GTT for IndMoney and Pocketful. Both take one trigger only (SINGLE) and refuse OCO.",
     proofs: [docs("api-documentation/v1/orders-api/placegttorder.md", "Broker doesn't ship a `gtt_api` module")],
     seen: "broker/indmoney/mapping/gtt_data.py:25 and broker/pocketful/mapping/gtt_data.py:65 of commit 1c8cb665d",
-  })),
-  ...["| **Rate Limits**             | Order APIs 10/sec, smart orders 2/sec", "Order APIs are capped at 10/sec (smart orders 2/sec)"].map((at): Correction => ({
-    source: "docs", file: "skills/execution.md", at,
-    right: "Smart orders have the same limit as other orders: 10 per second, unless the server's settings say otherwise.",
-    proofs: [server("restx_api/place_smart_order.py", 'SMART_ORDER_RATE_LIMIT = os.getenv("SMART_ORDER_RATE_LIMIT", "10 per second")'), docs("api-documentation/v1/rate-limiting.md", 'SMART_ORDER_RATE_LIMIT="10 per second"')],
   })),
   {
     source: "skills", file: "vectorbt-backtesting-skills/.claude/skills/vectorbt-expert/rules/crypto-market-costs.md", at: "fees_with_funding = 0.0005 + 0.0003",
