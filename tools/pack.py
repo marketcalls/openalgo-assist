@@ -19,15 +19,21 @@ import check_plugin
 
 TARGET = check_plugin.ROOT / "dist" / "openalgo-assist.zip"
 TEXT = {".json", ".md"}
+# OpenAI refuses a ZIP that does not name the kind of login of the server. This is only added here and is not in
+# plugin/mcp.json, because Codex 0.175 drops a server with this entry when it installs the plugin from this repository.
+LOGIN = {"com.openai": {"auth": {"type": "none"}}}
 
 
 def content(path, url: str | None) -> bytes:
     data = path.read_bytes()
     if path.suffix in TEXT or path.name in check_plugin.PLAIN_NAMES:
         data = data.replace(b"\r\n", b"\n")  # git on Windows may have changed the line ends
-    if url and check_plugin.name_in_package(path) == "mcp.json":
+    if check_plugin.name_in_package(path) == "mcp.json":
         config = json.loads(data)
-        config["mcpServers"][check_plugin.SERVER_NAME]["url"] = url
+        server = config["mcpServers"][check_plugin.SERVER_NAME]
+        server["extensions"] = LOGIN
+        if url:
+            server["url"] = url
         data = (json.dumps(config, indent=2) + "\n").encode()
     return data
 

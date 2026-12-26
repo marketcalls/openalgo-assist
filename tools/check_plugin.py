@@ -328,8 +328,8 @@ def check_mcp() -> str:
         error(place, f"must name one server, {SERVER_NAME}")
         return ""
     server = servers[SERVER_NAME]
-    # OpenAI's guidance allows "extensions" here, for the kind of login. But Codex 0.175 then drops the whole server
-    # without a word, and OpenAI's own example of a server without login does not have it.
+    # OpenAI's portal wants "extensions" here, for the kind of login. But Codex 0.175 then drops the whole server without
+    # a word. So pack.py adds it to the ZIP, and this file stays without it.
     if set(server) != {"type", "url"} or server["type"] != "streamable-http":
         error(place, "the server needs type streamable-http and url, nothing else")
     check_url(place, "url", server.get("url"))
