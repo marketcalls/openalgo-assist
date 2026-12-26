@@ -91,14 +91,15 @@ raise `limit` below `ratelimits` in `server/wrangler.jsonc` and deploy again.
 
 ## 4. The proof for OpenAI that the domain is yours
 
-During the submission, OpenAI shows a token. Put it between the empty quotation marks in `server/wrangler.jsonc`:
+During the submission, OpenAI shows a token. It is in `server/wrangler.jsonc` since 26 December 2026. If OpenAI shows a new
+one, put it there:
 
 ```jsonc
 "vars": { "OPENAI_APPS_CHALLENGE": "the token" }
 ```
 
 and deploy again. The server then answers with exactly this text at
-`https://mcp.openalgo.in/.well-known/openai-apps-challenge`. Without a token this address gives "Not found". The token is
+`https://mcp.openalgo.in/.well-known/openai-apps-challenge`. With an empty token this address gives "Not found". The token is
 public, it is not a password. Leave it in place after the check, in case OpenAI looks again.
 
 ## 5. What is logged
