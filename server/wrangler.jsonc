@@ -27,6 +27,6 @@
   },
   "vars": {
     // The token that OpenAI's submission page shows, served at /.well-known/openai-apps-challenge.
-    "OPENAI_APPS_CHALLENGE": ""
+    "OPENAI_APPS_CHALLENGE": "Yuu9eKA9LNsppBnuqSYtmvtuKzADNKO0lKEvVZMQlis"
   }
 }
