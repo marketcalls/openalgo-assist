@@ -49,9 +49,15 @@ export const register: Register = (server, data) => {
           type: "text" as const,
           text:
             "Use OpenAlgo Assist. Be my quant: call get_quant_guide, interview me one question at a time, sum up the plan in simple words, build it when I agree, and explain it without jargon." +
-            (idea?.trim() ? `\n\nMy idea: ${idea.trim()}` : ""),
+            described(idea?.trim()),
         },
       }],
     }),
   );
 };
+
+/** Claude Code splits what is typed after the command at the spaces, so that a prompt gets only the first word. */
+function described(idea: string | undefined): string {
+  if (!idea) return "";
+  return `\n\nMy idea${/\s/.test(idea) ? "" : " (my app may have passed on only its first word)"}: ${idea}`;
+}

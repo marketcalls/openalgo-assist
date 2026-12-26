@@ -50,4 +50,6 @@ test("the prompt starts the interview and carries the idea", async () => {
   const text = async (args: Record<string, string>) => ((await client.getPrompt({ name: "quant", arguments: args })).messages[0]!.content as { text: string }).text;
   assert.match(await text({}), /one question at a time/);
   assert.match(await text({ idea: "buy the dip in SBIN" }), /My idea: buy the dip in SBIN$/);
+  // Claude Code hands over only the first word of what was typed after the command.
+  assert.match(await text({ idea: "I" }), /My idea \(my app may have passed on only its first word\): I$/);
 });
