@@ -330,7 +330,6 @@ installation-guidelines/latency
 installation-guidelines/static-ip
 installation-guidelines/themes
 mcp
-mcp/openalgo-assist
 mcp/remote-mcp
 mcp/tool-references
 mini-foss-universe
@@ -390,7 +389,7 @@ openalgo-desktop/openalgo-desktop/technology-stack
 openalgo-desktop/openalgo-desktop/troubleshooting-and-faq
 openalgo-desktop/openalgo-desktop/updating-and-uninstalling
 openalgo-desktop/openalgo-desktop/webhooks-and-ngrok-tunnel
-openalgo-gpt
+openalgo-assist
 playground
 readme
 responsibilities

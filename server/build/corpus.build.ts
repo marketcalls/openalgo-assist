@@ -43,8 +43,8 @@ const chartsAnchor = (heading: string) => plain(heading).toLowerCase().replace(/
 /** The Delta Exchange page shows the keys in the `.env` file first, and only then the page of OpenAlgo where they belong. */
 const OLD_KEYS = /Add them to your OpenAlgo `\.env` file as follows:\s*```\s*BROKER_API_KEY[\s\S]*?```/;
 
-/** Pages that are not for the assistant: a list of people, and a guide to a custom GPT that writes live order code. */
-const NOT_HERE = ["contributors.md", "openalgo-gpt.md"];
+/** A page that is not for the assistant: a list of people. */
+const NOT_HERE = ["contributors.md"];
 
 async function docs(): Promise<Page[]> {
   const pages: Page[] = [];
