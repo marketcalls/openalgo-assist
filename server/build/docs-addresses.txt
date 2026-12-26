@@ -330,6 +330,7 @@ installation-guidelines/latency
 installation-guidelines/static-ip
 installation-guidelines/themes
 mcp
+mcp/openalgo-assist
 mcp/remote-mcp
 mcp/tool-references
 mini-foss-universe
