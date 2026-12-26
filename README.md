@@ -4,6 +4,11 @@ A patient quant inside ChatGPT, Codex, Claude and other AI apps, for traders and
 start with it. Tell it an idea in your own words. It asks a few short questions, agrees with you on a plan, builds the
 strategy test, indicator, scanner or alert, and explains it in simple words, for Indian markets and for crypto.
 
+[![OpenAlgo Assist in ChatGPT: a Supertrend and VWAP strategy on NIFTY options, a lot size calculator, optimization, walk-forward and Monte Carlo scripts, a straddle alert, an OpenScript indicator, a Bitcoin iron condor, and an order that it refuses](docs/images/demo.gif)](https://openalgo.in/assist/demo.mp4)
+
+A real recording in ChatGPT, with the waiting time shortened. [Watch the video](https://openalgo.in/assist/demo.mp4)
+(88 seconds, no sound). A backtest shows the past, not the future.
+
 Start with this:
 
 > Be my quant: interview me about my trading idea, then build it and explain it in simple words.

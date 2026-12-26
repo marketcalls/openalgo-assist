@@ -51,6 +51,7 @@
         "brandColorDark": "#FAFAFA"
       },
       "review": {
+        "demo_recording_url": "https://openalgo.in/assist/demo.mp4",
         "prompts": [
           "I trade Indian stocks and I cannot code. Can OpenAlgo send me a message when a share reaches my price?",
           "Which symbol do I use in OpenAlgo for a NIFTY option, and how is it put together?",
