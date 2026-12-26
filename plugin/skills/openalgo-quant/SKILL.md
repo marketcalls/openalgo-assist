@@ -63,7 +63,11 @@ How to ask:
 
 ## 2. Agree on a plan
 
-Before any code, show this card and wait for a yes:
+Before any code, show this card and wait for a yes.
+
+**Do not wait when they have already told you to go on:** "you choose the rest", "just build it", or complete rules
+together with a request to build. Then show the card without its last line, and give the complete code or workflow in
+the same message. Asking "shall I build this?" would make them say it twice.
 
 > **Your plan in simple words**
 > **Idea:** one sentence that a friend would understand
