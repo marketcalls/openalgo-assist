@@ -3,14 +3,7 @@
   "mcpServers": {
     "openalgo-assist": {
       "type": "streamable-http",
-      "url": "https://mcp.openalgo.in/mcp",
-      "extensions": {
-        "com.openai": {
-          "auth": {
-            "type": "none"
-          }
-        }
-      }
+      "url": "https://mcp.openalgo.in/mcp"
     }
   }
 }

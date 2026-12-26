@@ -328,11 +328,10 @@ def check_mcp() -> str:
         error(place, f"must name one server, {SERVER_NAME}")
         return ""
     server = servers[SERVER_NAME]
-    # The published schema does not know "extensions" here, but OpenAI's guidance and its published plugins use it.
-    if set(server) != {"type", "url", "extensions"} or server["type"] != "streamable-http":
-        error(place, "the server needs type streamable-http, url and extensions, nothing else")
-    if server.get("extensions") != {"com.openai": {"auth": {"type": "none"}}}:
-        error(place, "the server needs no login, so auth must be none")
+    # OpenAI's guidance allows "extensions" here, for the kind of login. But Codex 0.175 then drops the whole server
+    # without a word, and OpenAI's own example of a server without login does not have it.
+    if set(server) != {"type", "url"} or server["type"] != "streamable-http":
+        error(place, "the server needs type streamable-http and url, nothing else")
     check_url(place, "url", server.get("url"))
     if not str(server.get("url")).endswith("/mcp"):
         error(place, "the address must end in /mcp")
