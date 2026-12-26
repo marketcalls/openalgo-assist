@@ -29,6 +29,14 @@ test("the guide names only tools that the server has, and no files or skills of 
   }
 });
 
+test("after 'you choose the rest' nobody is asked for a yes, and optimizing is not refused for want of a result", async () => {
+  const { guide } = await call(client, "get_quant_guide", { goal: "strategy" });
+  const example = (guide as string).slice((guide as string).indexOf("## How it sounds"));
+  assert.match(example, /You choose the rest\.[\s\S]*complete script in the\s+(?:> )?same message/);
+  assert.doesNotMatch(example, /asks for a yes/);
+  assert.match(guide, /have not run it yet, give them what they ask for now/);
+});
+
 test("the building table keeps its rows in shape", async () => {
   const { guide } = await call(client, "get_quant_guide", { goal: "strategy" });
   const table = (guide as string).split("\n").filter((row, i, all) => row.startsWith("|") && all.slice(0, i).some((r) => r.startsWith("| Build |")) || row.startsWith("| Build |"));

@@ -37,8 +37,8 @@ starts it, it reads data, it decides, it tells you. You deliver it as JSON that 
 
 **Import and first run, in the user's words:**
 
-> Open `/flow`, click **Import**, paste this and save. Click **Run** once and read the execution log: every box writes
-> what it did. When it looks right, switch the workflow on. Import always makes a new workflow; to change an existing
+> Open `/flow`, click **Import**, paste this and save. Click **Run Now** and read the execution log: every box writes
+> what it did. When it looks right, click **Activate**. Import always makes a new workflow; to change an existing
 > one use **Replace from JSON** in its menu.
 
 A message node really sends, also in sandbox mode. For a first try use a `log` node, or tell the user that a test
@@ -103,6 +103,9 @@ minutes for as long as RSI stays there. Choose one:
 - **One result is `value`, several are `out0`, `out1`, ...** `macd`: line, signal, histogram. `bbands`: upper, middle,
   lower. `adx`: plus DI, minus DI, ADX. `supertrend`: `out0` line, `out1` direction, and **-1 means uptrend**.
 - **`source` is where data comes from** (`api` or `db`), not the price field.
+- **`vwap` is not the VWAP of the day here.** It does not start again each morning: it covers all bars the node loaded, up
+  to 200. No Flow node gives the VWAP of the day. For an alert with it use the OpenScript study
+  `openscript-supertrend-vwap-study` (`get_strategy_templates`), and say why.
 - `priorPeriodOhlc` gives yesterday's high, low and close as `pdh`, `pdl`, `pdc`, without today's unfinished bar.
 - An unknown path (`{{q.ltp}}` instead of `{{q.data.ltp}}`) is not an error in a message: it prints its own braces. In a
   `varCondition` it takes **neither** branch.
@@ -113,13 +116,14 @@ minutes for as long as RSI stays there. Choose one:
 | Wish | `start` data |
 |---|---|
 | Every n minutes | `"scheduleType": "interval", "intervalValue": 5, "intervalUnit": "minutes"` |
-| Every day at a time | `"scheduleType": "daily", "time": "15:45"`; it ignores `days` |
-| Certain weekdays | `"scheduleType": "weekly", "time": "15:45", "days": [0,1,2,3,4]`; here **0 is Monday** |
+| Every day at a time | `"scheduleType": "daily", "time": "16:00"`; it ignores `days` |
+| Certain weekdays | `"scheduleType": "weekly", "time": "16:00", "days": [0,1,2,3,4]`; here **0 is Monday** |
 | Once | `"scheduleType": "once", "executeAt": "2027-01-04T09:20:00"`; it ignores `time` |
 
 - **Always write `marketHoursOnly`.** Left out it is **off**, although the panel shows it as on.
 - **India:** `"marketHoursOnly": true` with the right `marketHoursExchange` (`NSE`, `MCX`, `CDS`, ...). Holidays and
-  weekends stay closed. To run after the close, widen the window: `"marketHoursEnd": "16:00"`.
+  weekends stay closed. The end counts too: write the close, `"15:30"` for NSE and `"15:45"` for NFO, or the last bars of
+  the day are never looked at. For daily bars run at 16:00, after the closing auction, with `"marketHoursEnd": "16:15"`.
 - **Crypto:** `"marketHoursOnly": false`. Never leave NSE hours on a crypto workflow.
 - Times are the clock of the computer that runs OpenAlgo, which the docs want set to IST. Say it to a crypto user who
   thinks in UTC.
@@ -154,7 +158,7 @@ path; is the message channel set up; was the symbol in capitals; was the broker 
 
 | File | Read it when |
 |---|---|
-| [references/recipes.md](references/recipes.md) | starting a new workflow: seven checked ones for India, crypto and webhooks |
+| [references/recipes.md](references/recipes.md) | starting a new workflow: eight checked ones for India, options, crypto and webhooks |
 | [references/nodes.md](references/nodes.md) | choosing a node, or `get_flow_nodes` is not reachable: keys read, output to use, allowed values |
 | [references/order-nodes.md](references/order-nodes.md) | someone asks for a workflow that trades, or about a node that does |
 

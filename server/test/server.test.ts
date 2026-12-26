@@ -48,6 +48,12 @@ test("the rules that matter most are in the first 512 characters of the instruct
   for (const rule of ["get_quant_guide", "never guess", "Indian market or crypto", "Research only", "API key"]) assert.ok(INSTRUCTIONS.indexOf(rule) > 0 && INSTRUCTIONS.indexOf(rule) < 512, rule);
 });
 
+test("the instructions decline a real order, and ask nothing that the user has already answered", () => {
+  assert.match(INSTRUCTIONS, /no access to an account or a broker: asked to place an order, say that you cannot/);
+  assert.match(INSTRUCTIONS, /complete rules, 'you choose' or 'build it', show the plan and build in the same answer/);
+  assert.match(INSTRUCTIONS, /ask only if it is unclear and matters/);
+});
+
 test("every tool is described, read-only, and has a small schema", async () => {
   const client = await connect();
   for (const tool of (await client.listTools()).tools) {

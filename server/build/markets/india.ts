@@ -208,9 +208,12 @@ export const india: MarketFacts = {
   quantity: {
     facts: [
       {
-        text: "`quantity` is the number of shares or units, not the number of lots. For futures and options use a whole multiple of the contract's lot size.",
+        text: "`quantity` is the number of shares or units, not the number of lots. For futures and options use a whole multiple of the contract's lot size. One NIFTY lot was 65 when the page was written: quantity 65 is one lot, 130 is two.",
         page: "trading-platform/n8n.md",
-        proofs: [docs("trading-platform/n8n.md", "quantity: Total units, not lots. Set it to a whole multiple of the contract lot size.")],
+        proofs: [
+          docs("trading-platform/n8n.md", "quantity: Total units, not lots. Set it to a whole multiple of the contract lot size."),
+          docs("trading-platform/n8n.md", 'The example uses "65", one NIFTY lot at the time of writing.'),
+        ],
         code: [{ file: "sandbox/order_manager.py", quote: "Quantity must be in multiples of lot size {lot_size}" }],
       },
       {

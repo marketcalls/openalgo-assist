@@ -102,8 +102,8 @@ export function checkVariables(nodes: FlowNode[], paths: Map<FlowNode, Paths>, c
         const from = early.at(-1)!;
         checkPath(node, field, read, root, rest, early.map((one) => one.shape), label(from.node), report);
         // The expiry node answers 04-AUG-26, as the API does, and no option node takes the dashes out.
-        if (from.node.type === "expiry" && /(?:^|\/)expiry(?:Date|Type)?$/.test(field) && node.type !== "expiry") {
-          report("warning", node, field, `${read} is a date with dashes, such as 04-AUG-26. This node reads only 04AUG26, so it fails.`, node.kind === "order" ? "Use expiryType, such as current_week, or write the date yourself." : "Write the date yourself, such as 04AUG26.");
+        if (/(?:^|\/)expiry(?:Date|Type)?$/.test(field) && node.type !== "expiry" && isDashed(from.node, sources)) {
+          report("warning", node, field, `${read} is a date with dashes, such as 04-AUG-26. This node reads only 04AUG26, so it fails.`, node.kind === "order" ? "Use expiryType, such as current_week, or write the date yourself." : "Write the date yourself, such as 04AUG26, or keep a list of dates: get_flow_nodes with node expiry shows how.");
           continue;
         }
         const last = early.map((one) => walk(one.shape, rest)).find((shape) => shape !== undefined);
@@ -119,6 +119,20 @@ export function checkVariables(nodes: FlowNode[], paths: Map<FlowNode, Paths>, c
       }
     }
   }
+}
+
+/** Whether a node passes on a date of the expiry node as it is, also through variable nodes. JSON is not followed: a list of dates in it can take the dashes out. */
+function isDashed(node: FlowNode, sources: Map<string, Source[]>, seen = new Set<FlowNode>()): boolean {
+  if (node.type === "expiry") return true;
+  if (node.type !== "variable" || seen.has(node)) return false;
+  seen.add(node);
+  const { operation = "set", value, sourceVariable } = node.data;
+  const text = typeof value === "string" ? value.trim() : "";
+  const names =
+    operation === "get" ? [typeof sourceVariable === "string" ? sourceVariable.trim() : ""]
+    : (operation === "set" || operation === "append") && !/^(?:\[|\{(?!\{))/.test(text) ? [...text.matchAll(TOKEN)].map((match) => segments(match[1]!.trim())[0] ?? "")
+    : [];
+  return names.some((name) => sources.get(name)?.some((one) => isDashed(one.node, sources, seen)));
 }
 
 /** The name a node sets, and what it holds. */

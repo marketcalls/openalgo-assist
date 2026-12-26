@@ -45,6 +45,8 @@ https://docs.openalgo.in/trading-platform/python/backtesting/metric-definitions
 - **Walk forward** instead of one split when there is enough data.
 - **Neighbours:** change each setting by a fifth. The result should bend, not break.
 - **Worse world:** double the costs, delay by a bar, leave out the best five trades.
+- **Other luck (Monte Carlo):** draw the trades again at random many times. The person should be able to live with the bad
+  run, not only with the one that happened. It cannot turn a weak rule into a good one.
 - **Other markets** with the same rule and the same settings.
 - **Fewer settings.** Every extra number is another chance to fit the past. Two or three are enough for most ideas.
 - **Write down every try**, also the ones that failed.

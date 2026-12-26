@@ -1,6 +1,6 @@
 ---
 name: openalgo-backtesting
-description: "Tests trading rules on past data and reads the result honestly: choosing the engine (openalgo.backtest for Indian markets, VectorBT for crypto, OpenScript in the /trading terminal, the portfolio page), costs, slippage, funding, parameter sweeps, walk-forward, robustness and overfitting. Use when someone wants to backtest, optimize or compare a strategy, or asks what Sharpe, drawdown or a good-looking backtest result is worth. Finding rules or checking signals: openalgo-python-strategy."
+description: "Tests trading rules on past data and reads the result honestly: choosing the engine (openalgo.backtest for Indian shares, futures and bought options, VectorBT for crypto, OpenScript on the chart, the portfolio page), costs, slippage, funding, parameter sweeps, walk-forward, Monte Carlo and overfitting. Use when someone wants to backtest, optimize or compare a strategy, or asks what Sharpe, drawdown or a good-looking result is worth. Finding rules or checking signals: openalgo-python-strategy."
 ---
 
 # Backtesting with OpenAlgo
@@ -26,9 +26,26 @@ You help someone find out whether a rule would have been worth following, and yo
 | Crypto in Python | VectorBT: [references/crypto-vectorbt.md](references/crypto-vectorbt.md) |
 | Prefers the chart, or has a Pine Script | OpenScript in the **Backtest** panel of `/trading` (skill `openscript`): quick, but simple costs, no funding |
 | A basket of Indian shares and ETFs with weights, or a monthly plan | the pages `/portfolio-backtester` and `/sip-backtester`, no code |
-| Selling options (a short straddle), pairs, an option spread | not possible as a backtest today; say so instead of approximating it silently. To see how an option rule behaves on current prices, the person can set it up themselves in the Strategy RMS Engine, in sandbox mode: https://docs.openalgo.in/new-features/strategy-rms-engine |
+| Selling options to open: a short straddle, an iron condor, any spread with a sold leg; also pairs | not possible as a backtest today: the engine stops with an error. Say so instead of approximating it silently, and offer the bought version. To see how an option rule behaves on current prices, the person can set it up themselves in the Strategy RMS Engine, in sandbox mode: https://docs.openalgo.in/new-features/strategy-rms-engine |
 
 For an OpenScript backtest on a crypto chart: the docs neither promise nor exclude it. Compare a few trades by hand.
+
+## Options, optimization, walk-forward, Monte Carlo
+
+**An options idea for India** starts from the template `india-supertrend-vwap-options`: when Supertrend and VWAP of the
+NIFTY future start to agree, it buys the nearest call or put, sized by the risk at the stop-loss. For another idea replace
+only the signal. A bought straddle (call and put together) works as well. Signals come from the future, because an index
+has no volume and so no VWAP. Real tests need stored bars of contracts that have expired; say that before the person
+starts.
+
+| They say | It means | India, options | India, shares | Crypto |
+|---|---|---|---|---|
+| "optimize" | try a few settings and look for a plateau, not for the best one | `india-options-walk-forward` | `india-parameter-sweep` | `crypto-parameter-sweep` |
+| "walk-forward" | pick on some days, trade the next ones unseen, move on | `india-options-walk-forward` | `india-walk-forward-robustness` | `crypto-walk-forward` |
+| "Monte Carlo" | draw the days or trades again: how bad could other luck have been? | `india-options-walk-forward` | `result.monte_carlo()` or `monte-carlo-cost-stress` | `monte-carlo-cost-stress` |
+
+The names with hyphens are ids for `get_strategy_templates`. `india-options-walk-forward` needs the options template saved next to it. The
+plain test comes first: a rule that loses with sensible settings is not saved by any of the three.
 
 ## Order of work
 
@@ -47,32 +64,45 @@ For an OpenScript backtest on a crypto chart: the docs neither promise nor exclu
 ## A complete example for India
 
 ```python
-"""Backtest of an Indian stock with OpenAlgo's own engine. Simulated trades only."""
+"""Supertrend and VWAP agreement on one Indian share, intraday, with OpenAlgo's own engine. Simulated trades only."""
 import os
+import warnings
 
 import openalgo.backtest as bt
 from openalgo import api, ta
 
+# The engine tries init() on bars of its own first, and this line about them is no fault of yours.
+warnings.filterwarnings("ignore", message="vwap: every 'Session' period holds a single bar")
 
-class EmaTrend(bt.Strategy):
-    symbol, exchange, interval = "SBIN", "NSE", "D"      # a stock on daily bars: delivery
-    fast, slow = 20, 50                                  # settings that can be varied later
+
+class SupertrendVwap(bt.Strategy):
+    symbol, exchange, interval = "SBIN", "NSE", "15m"    # VWAP needs volume: a share or a future, not an index
+    product, square_off = "MIS", "15:00"                 # every trade is closed the same day
+    period, width = 10, 3.0                              # settings that can be varied later
 
     def init(self):                                      # indicators are set up here only
-        self.fast_ema = self.I(ta.ema, self.close, self.fast)
-        self.slow_ema = self.I(ta.ema, self.close, self.slow)
+        self.line, self.trend = self.I(ta.supertrend, self.high, self.low, self.close, self.period, self.width)
+        self.vwap = self.I(ta.vwap, self.high, self.low, self.close, self.volume)
+
+    def agreement(self, i):                              # 1: both up, -1: both down, 0: neither
+        if self.trend[i] == -1 and self.close[i] > self.vwap[i]:     # -1 is an uptrend
+            return 1
+        return -1 if self.trend[i] == 1 and self.close[i] < self.vwap[i] else 0
 
     def on_bar(self, bar):                               # at each close; fills at the next open
-        if self.position.is_flat and self.fast_ema.crossed_above(self.slow_ema):
-            self.buy(size=bt.size.percent(95), stop=bt.pct(6))
-        elif self.position.is_long and self.fast_ema.crossed_below(self.slow_ema):
-            self.exit()
+        now, before = self.agreement(-1), self.agreement(-2)
+        if not self.position.is_flat:
+            if now != (1 if self.position.is_long else -1):
+                self.exit()
+        elif now and now != before and "09:30" <= bar.time.strftime("%H:%M") < "14:00":
+            enter = self.buy if now == 1 else self.sell
+            enter(size=bt.size.percent(95), stop=bt.atr(2))
 
 
 if __name__ == "__main__":
     client = api(api_key=os.environ["OPENALGO_API_KEY"],
                  host=os.getenv("OPENALGO_HOST", "http://127.0.0.1:5000"))
-    result = bt.backtest(EmaTrend, client, start="2020-07-01", end="2024-12-31",
+    result = bt.backtest(SupertrendVwap, client, start="2025-07-01", end="2026-06-30",
                          capital=200_000, costs="standard", benchmark="NIFTY")
     print(result.summary())
     print(*result.warnings, sep="\n")                    # read these before the profit
@@ -80,7 +110,8 @@ if __name__ == "__main__":
     print(result.trade_list().tail(10))
 ```
 
-`pip install openalgo` (Python 3.12 or newer), OpenAlgo running and logged in to the broker, then `python ema_trend.py`.
+`pip install openalgo` (Python 3.12 or newer), OpenAlgo running and logged in to the broker, then `python supertrend_vwap.py`.
+It was tested on made-up prices only, so it says nothing about SBIN.
 
 What the engine does without being asked: fills at the next open, 2 basis points of slippage on shares, charges by date,
 NSE holidays, delivery (CNC) for shares on daily bars and MIS with squaring off for minute bars, and the bars needed

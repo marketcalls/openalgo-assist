@@ -84,10 +84,15 @@ function checkRuns(nodes: FlowNode[], paths: Map<FlowNode, Paths>, contract: Con
   let deepest: FlowNode | null = null;
   // Who looks at the value before the latest one has thought of messages that repeat.
   const looksBack = new Set(nodes.filter(({ type, data }) => /\bprevious\b|\bis_new_/.test(JSON.stringify(data)) || (type === "barOffset" && (toNumber(data.offsetBars ?? null) ?? 0) > 0)));
+  const repeats = trigger?.type === "start" && ["interval", "daily", "weekly"].includes(trigger.data.scheduleType as string);
   for (const node of nodes) {
     const path = paths.get(node);
     if (!path) continue;
     visits += path.runs;
+    const { expiryDate } = node.data;
+    if (repeats && typeof expiryDate === "string" && /^\s*\d{2}[A-Z]{3}\d{2}\s*$/i.test(expiryDate) && ["optionSymbol", "optionChain", "syntheticFuture"].includes(node.type)) {
+      report("note", node, "expiryDate", "This date does not move on. Soon after that day the contracts are gone, every run fails, and no message comes.", "Tell the user to change it after every expiry, or keep a list of dates: get_flow_nodes with node expiry shows how.");
+    }
     if (path.depth - 1 > contract.limits.depth && (!deepest || path.depth > paths.get(deepest)!.depth)) deepest = node;
     if (path.runs > 1 && (node.kind === "order" || (MESSAGES.includes(node.type) && node.type !== "log"))) {
       report("warning", node, null, `${path.runs > 9 ? "Many" : path.runs} ways lead to this node, and it runs once for each way that is followed${node.kind === "order" ? ", so it can send the order more than once in one run" : ""}.`, "Join the conditions with an orGate, so that only one way leads here.");

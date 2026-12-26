@@ -147,6 +147,98 @@ test("the OpenScript study compiles, marks dips and does not look ahead", async 
   assert.equal(program.outputs.alerts.length, 1);
 });
 
+/** 5 minute bars of Indian sessions, 75 a day, with a jump over night and trends that change. */
+function sessions(days: number) {
+  let seed = 11;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const list = [];
+  let price = 24_800, drift = 0;
+  for (let day = 0; list.length < days * 75; day++) {
+    const open = Date.UTC(2026, 8, 7 + day, 3, 45); // 09:15 in India
+    if ([0, 6].includes(new Date(open).getUTCDay())) continue;
+    price *= 1 + 0.008 * (random() - 0.5);
+    for (let i = 0; i < 75; i++) {
+      if (random() < 0.04) drift = 0.0009 * (random() - 0.5);
+      const from = price;
+      price *= 1 + drift + 0.0016 * (random() - 0.5);
+      list.push({ time: open + i * 300_000, open: from, high: Math.max(from, price) * (1 + 0.0004 * random()), low: Math.min(from, price) * (1 - 0.0004 * random()), close: price, volume: 100 + Math.floor(900 * random()), oi: null });
+    }
+  }
+  return list;
+}
+
+/** The textbook definitions, worked out bar by bar. The first day has no VWAP, and the first 6 bars of a day are not judged. */
+function agreementByHand(bars: ReturnType<typeof sessions>, factor = 3, length = 10) {
+  let atr = 0, upper = Infinity, lower = -Infinity, trend = 1, before = 0;
+  return bars.map((bar, i) => {
+    const last = bars[i - 1]?.close ?? bar.close;
+    const range = i ? Math.max(bar.high, last) - Math.min(bar.low, last) : bar.high - bar.low;
+    atr = i < length ? atr + range / length : atr + (range - atr) / length;
+    if (i >= length - 1) {
+      const middle = (bar.high + bar.low) / 2;
+      upper = middle + factor * atr < upper || last > upper ? middle + factor * atr : upper;
+      lower = middle - factor * atr > lower || last < lower ? middle - factor * atr : lower;
+      trend = i === length - 1 ? (bar.close <= upper ? -1 : 1) : trend < 0 ? (bar.close > upper ? 1 : -1) : bar.close < lower ? -1 : 1;
+    }
+    const today = i < 75 ? [] : bars.slice(i - (i % 75), i + 1);
+    const volume = today.reduce((sum, b) => sum + b.volume, 0);
+    const price = (b: typeof bar) => (b.high + b.low + b.close) / 3;
+    const vwap = today.reduce((sum, b) => sum + price(b) * b.volume, 0) / volume;
+    const sd = Math.sqrt(today.reduce((sum, b) => sum + (price(b) - vwap) ** 2 * b.volume, 0) / volume);
+    const state = today.length <= 6 ? 0 : trend > 0 && bar.close > vwap ? 1 : trend < 0 && bar.close < vwap ? -1 : 0;
+    const mark = state && state !== before && Math.abs(bar.close - vwap) <= 2 * sd ? state : 0;
+    before = state;
+    return { line: i < length ? null : trend > 0 ? lower : upper, trend, vwap: today.length > 1 ? vwap : null, top: vwap + 2 * sd, state, mark };
+  });
+}
+
+test("the Supertrend and VWAP study: right values, marks only at the start, and closed bars never change", async () => {
+  const program = await compile("openscript-supertrend-vwap-study");
+  const nifty = { symbol: "TESTFUT", exchange: "NFO", interval: "5m", timezone: "Asia/Kolkata", session: { start: "09:15", end: "15:30", days: [1, 2, 3, 4, 5] }, hasVolume: true };
+  const all = sessions(12);
+  const run = (count: number, open = false) => {
+    const loaded = openscript.loadText(openscript.canonicalise(program), { host: { instrument: nifty } } as any);
+    assert.ok(loaded.ok);
+    const part = all.slice(0, count);
+    const result = loaded.engine.run(part as any, part.map((_, i) => ({ isConfirmed: !open || i < count - 1 })) as any);
+    assert.equal((result as any).diagnostic, undefined);
+    const column = (channel: any) => [...loaded.engine.column(channel)].map((value) => value ?? null);
+    const { plots, markers, alerts } = program.outputs as any;
+    const plot = (title: string) => column(plots.find((one: any) => JSON.stringify(one.title).includes(title)).channel) as (number | null)[];
+    return {
+      up: plot("Supertrend up"), down: plot("Supertrend down"), vwap: plot('"VWAP"'), top: plot("Outer band, top"),
+      marks: markers.map((one: any) => column(one.channel).map((value) => typeof value === "string")) as boolean[][],
+      alerts: alerts.map((one: any) => column(one.condChannel).map((value) => value === true)) as boolean[][],
+    };
+  };
+  const whole = run(all.length);
+  const own = agreementByHand(all);
+
+  const near = (found: number | null | undefined, expected: number | null, what: string) =>
+    assert.ok(found === null || expected === null ? found === expected : Math.abs(found! / expected - 1) < 1e-9, `${what}: ${found}, not ${expected}`);
+  own.forEach(({ line, trend, vwap, top }, i) => {
+    near(whole.up[i], trend > 0 ? line : null, `Supertrend up on bar ${i}`);
+    near(whole.down[i], trend < 0 ? line : null, `Supertrend down on bar ${i}`);
+    near(whole.vwap[i], vwap, `VWAP on bar ${i}`);
+    near(whole.top[i], vwap === null ? null : top, `outer band on bar ${i}`);
+  });
+
+  const agreeing = own.filter(({ state }) => state).length;
+  const marked = own.filter(({ mark }) => mark).length;
+  const late = own.filter(({ state, mark }, i) => state && state !== (own[i - 1]?.state ?? 0) && !mark).length;
+  assert.ok(marked >= 10 && late >= 1 && agreeing > 10 * marked, `${marked} marks, ${late} late starts, ${agreeing} bars that agree`);
+  assert.deepEqual(whole.marks, [1, -1].map((side) => own.map(({ mark }) => mark === side)));
+  assert.deepEqual(whole.alerts, whole.marks);
+
+  // What stood on a closed bar still stands there later. The bar that is still open has no mark yet.
+  for (const count of [180, 455, 700]) {
+    const early = run(count);
+    for (const [name, values] of Object.entries(early)) assert.deepEqual(values, (whole as any)[name].map((one: any) => (Array.isArray(one) ? one.slice(0, count) : one)).slice(0, count), `${name}, ${count} bars`);
+  }
+  const first = own.findIndex(({ mark }) => mark);
+  assert.deepEqual([run(first + 1, true), run(first + 1)].map(({ marks }) => marks.some((side) => side[first])), [false, true]);
+});
+
 test("the OpenScript strategy backtests, fills at the next open and does not look ahead", async () => {
   const program = await compile("openscript-donchian-strategy");
   const contract = { currency: "INR", symbol: "BTCUSDFUT", exchange: "CRYPTO", tickSize: 0.5, lotSize: 1, pointValue: 1, digits: 2 };

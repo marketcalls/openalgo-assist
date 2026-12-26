@@ -174,6 +174,41 @@ test("intervals: D for a day, and the spellings that brokers refuse", async () =
   finds(await candles("indicator", "25m"), /warning h .*not an interval/);
 });
 
+test("a date of the expiry node that keeps its dashes is found, also through a variable node", async () => {
+  const chain = (expiryDate: string): [string, string, Data] => ["oc", "optionChain", { underlying: "NIFTY", exchange: "NSE_INDEX", expiryDate, strikeCount: 1, outputVariable: "oc" }];
+  const EXPIRY: [string, string, Data] = ["exp", "expiry", { symbol: "NIFTY", exchange: "NFO", instrumenttype: "options", outputVariable: "exp" }];
+  const near = (data: Data): [string, string, Data] => ["v", "variable", { variableName: "near", ...data }];
+  const dashes = /warning oc .*expiryDate: .*dashes.*fails/;
+  finds(await check(flow([["s", "start", ALWAYS], EXPIRY, chain("{{exp.data[0]}}")], "s > exp", "exp > oc")), dashes);
+  for (const data of [{ operation: "set", value: "{{exp.data[0]}}" }, { value: " {{exp.data[0]}}" }, { operation: "get", sourceVariable: "exp", jsonPath: "data[0]" }]) {
+    finds(await check(flow([["s", "start", ALWAYS], EXPIRY, near(data), chain("{{near}}")], "s > exp", "exp > v", "v > oc")), dashes);
+  }
+  finds_no(await check(flow([["s", "start", ALWAYS], near({ operation: "set", value: "29DEC26" }), chain("{{near}}")], "s > v", "v > oc")), /expiryDate/);
+
+  const fixed = /note oc .*expiryDate: This date does not move on/;
+  finds(await check(flow([["s", "start", ALWAYS], chain("29DEC26")], "s > oc")), fixed);
+  // A run that somebody starts by hand is seen by that person.
+  finds_no(await check(flow([["s", "start", { scheduleType: "manual" }], chain("29DEC26")], "s > oc")), fixed);
+});
+
+test("the recipes of the plugin pass, and the list of dates in recipe 8 is accepted", async () => {
+  const text = await readFile(new URL("../../plugin/skills/openalgo-flow-builder/references/recipes.md", import.meta.url), "utf8");
+  const recipes = [...text.matchAll(/^```json\n([\s\S]*?)^```/gm)].map(([, json]) => json!);
+  assert.equal(recipes.length, 8);
+  for (const recipe of recipes) {
+    const result = await check(recipe);
+    assert.deepEqual([result.imports, result.counts.errors, result.counts.warnings, result.contains_order_nodes], [true, 0, 0, false], `${recipe.slice(0, 60)}\n${lines(result).join("\n")}`);
+  }
+  assert.match(recipes[7]!, /"optionChain"/);
+  finds_no(await check(recipes[7]!), /expiryDate|dashes|does not move on/);
+});
+
+test("vwap of the indicator node is not taken for the VWAP of the day", async () => {
+  const [, , data] = RSI;
+  finds(await check(flow([["s", "start", ALWAYS], ["w", "indicator", { ...data, indicatorName: "vwap", params: "{}" }]], "s > w")), /warning w .*indicatorName: This is not the VWAP of the day.*openscript-supertrend-vwap-study/);
+  finds_no(await check(flow([["s", "start", ALWAYS], RSI], "s > rsi")), /VWAP/);
+});
+
 test("requests that start a strategy, reach a webhook or switch the mode are named", async () => {
   const request = (url: string) => check(flow([["s", "webhookTrigger"], ["h", "httpRequest", { url, method: "POST" }]], "s > h"));
   for (const path of ["api/v1/strategy/start", "api/v1/strategy/stop", "api/v1/strategy/close_all", "api/v1/strategy/close_leg", "strategy/webhook/abc", "chartink/webhook/abc", "api/v1/placegttorder"]) {
@@ -250,6 +285,51 @@ test("all node types are listed by group, and each has a page with fields, value
     assert.equal(node.sends_orders, contract.orders.includes(type));
     if (node.sends_orders) assert.match(message, /sandbox \(Analyzer\) mode/);
   }
+});
+
+test("the checked workflows of the plugin's skill reach a client that has only the server", async () => {
+  const list = await call(client, "get_flow_nodes");
+  const names: string[] = list.recipes.map((one: any) => one.recipe);
+  assert.equal(names.length, 8);
+  const { tools } = await client.listTools();
+  const field = (tools.find(({ name }) => name === "get_flow_nodes")!.inputSchema.properties as any).recipe.description;
+  for (const name of names) {
+    assert.ok(field.includes(name), `the input does not name ${name}`);
+    const { found, message, recipe } = await call(client, "get_flow_nodes", { recipe: name });
+    assert.ok(found && recipe.recipe === name && recipe.title && recipe.about && recipe.notes, name);
+    assert.match(message, /check_flow_workflow.*Import.*Run Now.*Activate/s);
+    const result = await check(recipe.workflow);
+    assert.deepEqual([result.imports, result.counts.errors, result.counts.warnings, result.contains_order_nodes], [true, 0, 0, false], name);
+    // A file or a skill of the plugin does not exist for this client.
+    assert.doesNotMatch(recipe.about + recipe.notes, /references\/|\.md\b|`openalgo-[a-z]/);
+  }
+});
+
+test("a straddle alert is found by plain words, and its one-sided and plain versions pass", async () => {
+  const straddle = await call(client, "get_flow_nodes", { recipe: "straddle" });
+  assert.equal(straddle.recipe.recipe, "option-straddle");
+  assert.match((await call(client, "get_flow_nodes", { node: "straddle" })).message, /recipe "option-straddle"/);
+  const two = await call(client, "get_flow_nodes", { recipe: "supertrend" });
+  assert.deepEqual([two.found, two.suggestions], [false, ["supertrend-adx", "crypto-supertrend"]]);
+  assert.equal((await call(client, "get_flow_nodes", { recipe: "zzzz" })).recipes.length, 8);
+
+  // The notes say how to keep the lower limit only, and how to take the plain sum of both prices.
+  const { notes, workflow } = straddle.recipe;
+  const listed = (kind: string) => [...new RegExp(`${kind} ((?:\`\\w+\`(?:, | and )?)+)`).exec(notes)![1]!.matchAll(/\w+(?=`)/g)].map(([one]) => one);
+  const [boxes, wires] = [listed("boxes"), listed("lines")];
+  assert.deepEqual([boxes, wires], [["hw", "hn", "mh"], ["e23", "e26", "e27"]]);
+  const low = structuredClone(workflow);
+  low.nodes = low.nodes.filter(({ id }: any) => !boxes.includes(id));
+  low.edges = low.edges.filter(({ id }: any) => !wires.includes(id));
+  const box = (id: string) => low.nodes.find((one: any) => one.id === id).data;
+  box("lim").value = '{"low": 1}';
+  const result = await check(low);
+  assert.deepEqual([result.imports, result.counts.errors, result.counts.warnings], [true, 0, 0], lines(result).join("\n"));
+  const sums = [...notes.matchAll(/`(floor\([^`]+)`/g)].map(([, text]: any) => text);
+  assert.equal(sums.length, 2);
+  [box("now").expression, box("was").expression] = sums;
+  const plain = await check(low);
+  assert.deepEqual([plain.imports, plain.counts.errors, plain.counts.warnings], [true, 0, 0], lines(plain).join("\n"));
 });
 
 test("realistic questions about nodes", async () => {

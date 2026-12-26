@@ -8,7 +8,7 @@ For Indian markets. Names below are from openalgo 2.4.1; for the full signature 
 | Part | Meaning |
 |---|---|
 | `symbol, exchange, interval = "SBIN", "NSE", "D"` | what and which bars |
-| `init(self)` | set up indicators with `self.I(ta.ema, self.close, self.fast)`. It runs twice: put nothing else in it but starting values |
+| `init(self)` | set up indicators with `self.I(...)`: `self.line, self.trend = self.I(ta.supertrend, self.high, self.low, self.close, 10, 3.0)`. It runs twice: put nothing else in it but starting values |
 | `on_bar(self, bar)` | at each close. `self.close[-1]` is this bar, `[-2]` the one before; `bar.time` is when the bar opened |
 | `a.crossed_above(b)`, `a.crossed_below(30)` | crossing, also of a number |
 | `self.position.is_flat`, `.is_long`, `.is_short`, `.qty`, `.avg_price` | what the simulation holds |
@@ -66,7 +66,8 @@ use `source="db"` for long tests.
 
 ## Vary, walk forward, stress
 
-Save the first example as `ema_trend.py` and this next to it.
+Save the example of `SKILL.md` as `supertrend_vwap.py` and this next to it. For options take the template
+`india-options-walk-forward` instead.
 
 ```python
 """Vary, walk forward, stress: only after the plain backtest made sense."""
@@ -75,46 +76,56 @@ import os
 import openalgo.backtest as bt
 from openalgo import api
 
-from ema_trend import EmaTrend                           # the class from the first script
+from supertrend_vwap import SupertrendVwap               # the class from the first script
 
-RUN = dict(start="2012-01-01", end="2024-12-31", capital=200_000,
-           costs=bt.costs.CostModel(backfill=True))      # charges are built in from July 2020 on
+RUN = dict(start="2024-07-01", end="2026-06-30", capital=200_000)
 
 if __name__ == "__main__":                               # needed: the search starts more processes
     client = api(api_key=os.environ["OPENALGO_API_KEY"],
                  host=os.getenv("OPENALGO_HOST", "http://127.0.0.1:5000"))
 
-    sweep = bt.optimize(EmaTrend, client, fast=(5, 10, 15, 20), slow=(30, 40, 50, 60),
+    sweep = bt.optimize(SupertrendVwap, client, period=(7, 10, 14, 20), width=(2.0, 2.5, 3.0, 3.5),
                         objective="sharpe", workers=2, **RUN)
     print(sweep.table.head(16))                          # a plateau of good neighbours, or one peak?
     print("Deflated Sharpe:", sweep.deflated_sharpe)
     print("Probability of overfitting:", sweep.overfitting_probability)
 
-    forward = bt.walk_forward(EmaTrend, client, fast=(5, 10, 20), slow=(30, 50), folds=4,
+    forward = bt.walk_forward(SupertrendVwap, client, period=(7, 10, 14), width=(2.0, 3.0), folds=4,
                               in_sample=0.7, workers=2, **RUN)
     print(forward.folds)
     print("Efficiency:", forward.efficiency, "| folds with a profit:", forward.profitable_share)
 
-    report = bt.robustness(EmaTrend, client, runs=100, workers=2, **RUN)
+    plain = bt.backtest(SupertrendVwap, client, **RUN)   # your own setting, not the best one
+    study = plain.monte_carlo(simulations=1000, seed=7, resample="trades")
+    print(study.percentiles.loc[[0.05, 0.5, 0.95], ["final_return", "max_drawdown"]])
+
+    report = bt.robustness(SupertrendVwap, client, runs=100, workers=2, **RUN)
     print(report.verdicts.to_string())
 ```
 
-On an ordinary laptop with two processes this took about a minute on twelve years of daily bars. Minute bars take far
-longer: start with fewer settings.
+On an ordinary laptop with two processes this took a little over a minute on two years of 15 minute bars, once they were
+loaded, and with made-up prices. 1 minute bars take far longer: start with fewer settings. Loading takes its own time: two
+years of minute bars are many requests to the broker, and some brokers do not go back that far.
 
 - **The sweep** shows a landscape. A setting whose neighbours are almost as good is believable; a single peak is luck.
-  `sweep.neighbourhood` and `sweep.heatmap("fast", "slow")` show it.
+  `sweep.neighbourhood` and `sweep.heatmap("period", "width")` show it.
 - **Deflated Sharpe** is a probability from 0 to 1 that the best setting is better than luck among that many tries.
   **Probability of overfitting** is better when small; around 0.5 means that picking the best told you nothing.
 - **Walk-forward** picks on one stretch and trades the next, unseen one. `efficiency` compares what was earned on the
   unseen part with what the search promised. The engine's own check passes when the unseen part makes money, the
   efficiency is at least 0.5 and at least 60% of the stretches have a profit; it needs 30 closed trades in the unseen
   part.
+- **Monte Carlo** draws the closed trades again at random, a thousand times. The row 0.05 is a bad run: only one in twenty
+  was worse. It shows how much luck was in the result and how deep the fall could have been, not whether the rule has an
+  edge. `resample="sessions"` draws whole days instead.
 - **Robustness** runs seventeen checks: reshuffled trades, worse fills, late orders, shifted bars, invented markets, other
-  symbols (`others=["INFY", "ITC"]`). *Passed* means "did not fail this one". *Not judged* is not a pass.
+  symbols (`others=["INFY", "ITC"]`). *Passed* means "did not fail this one". *Not judged* is not a pass. When the
+  plain run loses money, most checks say *not judged*: there is nothing to defend.
 
 ## Not available
 
-Selling options to open, pairs, crypto, filling at the close of the deciding bar, `bt.rebalance`. The page lists all:
+Selling an option to open (so no short straddle, no iron condor, no spread with a sold leg), pairs, crypto, filling at the
+close of the deciding bar, `bt.rebalance`. `bt.walk_forward` refuses a futures series that rolls from month to month; one
+single contract works. The page lists all:
 https://docs.openalgo.in/trading-platform/python/backtesting . Running a strategy live is described in the docs and is not
 part of this skill.

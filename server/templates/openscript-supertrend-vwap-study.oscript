@@ -1,0 +1,144 @@
+version 1
+
+// SUPERTREND AND SESSION VWAP TOGETHER, AN INTRADAY STUDY (it draws and alerts, it sends no order)
+//
+// Idea: ask two different questions and wait for the same answer. Supertrend says which way
+// price has been moving, measured with the average range (ATR) over many bars, also across
+// days. VWAP is the average price paid today, weighted by volume. When the trend is up and
+// price is above VWAP, both say "up". When the trend is down and price is below it, both say
+// "down". Everything else is "no agreement".
+//
+// What you see: the Supertrend line in green or red, VWAP in orange with an inner band in grey
+// and an outer band in blue, a light shade while both agree, and one mark at the start of an
+// agreement, not one on every bar.
+// The first bars of a day are not judged. When both agree already by then, the mark comes on the
+// first bar that is judged, so a trend that goes on can get a new mark every day.
+// The bands are the volume weighted standard deviation (SD) around VWAP of the bars' typical
+// price, (high + low + close) / 3, counted from the start of the day. They come from bars, not
+// from single trades, so another interval gives slightly other bands.
+//
+// Late starts get no mark: when price is already beyond the outer band on the bar where the mark
+// would come, the move is stretched. The agreement then stays without a mark, also if price
+// comes back. So a day with a strong trend can be shaded for hours and have no mark at all.
+//
+// Where it works: intraday charts of a symbol WITH volume. An index such as NIFTY on NSE_INDEX
+// has no volume, so there is no VWAP: use its future or a share. Crypto works too.
+// The day starts at the exchange's open. For that, keep the chart on the exchange's timezone
+// (Asia/Kolkata for Indian symbols). On crypto it starts at 00:00 UTC, 05:30 in India.
+// The first day on the chart is left out, because its first bars may be missing.
+//
+// Weak points: in a sideways market price crosses VWAP often and the marks come one after the
+// other. Whether a mark is worth anything on your symbol is NOT tested here. A mark describes
+// a closed bar. It is not a recommendation.
+
+// Settings: change these in the settings of the study
+factor = input(3.0, "Supertrend: width in ATRs", min = 0.5, max = 20, step = 0.1)
+atrLen = input(10, "Supertrend: ATR length", min = 1, max = 200)
+restart = input("Auto", "VWAP starts again at", options = ["Auto", "Exchange open", "UTC midnight"])
+innerSd = input(1.0, "Inner band in SD", min = 0.1, max = 10, step = 0.1)
+outerSd = input(2.0, "Outer band in SD", min = 0.1, max = 10, step = 0.1)
+// 6 bars are half an hour on 5 minutes. On 1 hour and longer take 1 or 2: a day has few bars.
+waitBars = input(6, "Bars to wait after the start of the day", min = 1, max = 200)
+skipLate = input(true, "No mark beyond the outer band")
+shade = input(true, "Shade the agreement")
+showPanel = input(true, "Show the readings")
+corner = input("topRight", "Corner of the readings", options = ["topLeft", "topRight", "bottomLeft", "bottomRight"])
+
+study("Supertrend and VWAP agreement", overlay = true, precision = 2)
+
+// Supertrend. Its direction is -1 for up and 1 for down.
+st = supertrend(factor, atrLen)
+trendLine = st[0]
+trendSide = st[1]
+
+// The first bar of a day. session.isFirstBar has no value when the chart is set to another
+// timezone than the exchange's. Then there is no VWAP, which is better than a wrong one.
+// The chart knows the regular hours only, so a new date starts a day as well: a Sunday or an
+// evening session (Muhurat) gets its own VWAP. No Indian session runs far past midnight.
+// Crypto has its own test here: /trading counts its session, and so the built-in vwap(),
+// from midnight in India.
+utcDay = restart == "UTC midnight" or (restart == "Auto" and chart.exchange == "CRYPTO")
+regular = session.isFirstBar
+newDate = not date.isSameDay(time, time[1])
+opens = utcDay ? not date.isSameDay(time, time[1], "UTC") : isNone(regular) ? none : regular or newDate
+newDay = chart.isIntraday and not bar.isFirst and opens
+
+var base = none
+var barsToday = 0
+if newDay
+    base = hlc3
+    barsToday = 0
+if not isNone(base)
+    barsToday += 1
+
+// VWAP and variance from the same volume weights. Prices are counted from the day's first
+// one: the squares stay small, and small bands on a large price stay exact.
+away = hlc3 - base
+meanAway = vwapAnchor(away, newDay)
+meanSquare = vwapAnchor(away * away, newDay)
+mid = base + meanAway
+spread = meanSquare - meanAway * meanAway
+sd = spread > meanSquare * 1e-12 ? sqrt(spread) : 0  // less than that is only rounding
+
+// 1 is both up, -1 is both down, 0 is no agreement. The first bars of a day are not judged,
+// because a VWAP of a few bars is close to every price. So no agreement runs into a new day.
+// While all trades of the day are at one price (SD is 0) there is nothing to compare.
+judged = barsToday > waitBars
+bothUp = judged and sd > 0 and trendSide < 0 and close > mid
+bothDown = judged and sd > 0 and trendSide > 0 and close < mid
+state = bothUp ? 1 : bothDown ? -1 : 0
+
+upperOuter = mid + outerSd * sd
+lowerOuter = mid - outerSd * sd
+startUp = state == 1 and state[1] != 1 and not (skipLate and close > upperOuter)
+startDown = state == -1 and state[1] != -1 and not (skipLate and close < lowerOuter)
+
+// VWAP and its bands skip the first bar of a day, so yesterday is not joined to today.
+plot(trendSide < 0 ? trendLine : none, "Supertrend up", lime, width = 2)
+plot(trendSide > 0 ? trendLine : none, "Supertrend down", red, width = 2)
+plot(newDay ? none : mid, "VWAP", orange, width = 2)
+plot(newDay ? none : mid + innerSd * sd, "Inner band, top", fade(gray, 20), width = 1)
+plot(newDay ? none : mid - innerSd * sd, "Inner band, bottom", fade(gray, 20), width = 1)
+plot(newDay ? none : upperOuter, "Outer band, top", fade(aqua, 40), width = 1)
+plot(newDay ? none : lowerOuter, "Outer band, bottom", fade(aqua, 40), width = 1)
+
+background(shade and state != 0 ? fade(state == 1 ? green : red, 92) : none)
+
+// How far price is: from VWAP in SDs, from the Supertrend line in ATRs. Above is plus.
+fromVwap = sd > 0 ? (close - mid) / sd : none
+fromTrend = (close - trendLine) / atr(atrLen)
+
+// Marks and alerts wait for the close of the bar. The shade and the readings move with it.
+// The price is written with its own decimals, because many coins trade far below 1.
+price = text(round(close, 8))
+if startUp
+    signal("UP", lime, at = "below")
+    alert("Supertrend and VWAP both up, close " + price + ", " + text(fromVwap, 1) + " SD from VWAP", id = "bothUp", title = "Both up")
+if startDown
+    signal("DOWN", red, at = "above")
+    alert("Supertrend and VWAP both down, close " + price + ", " + text(fromVwap, 1) + " SD from VWAP", id = "bothDown", title = "Both down")
+
+fn reading(value, unit) => isNone(value) ? "not yet" : (value > 0 ? "+" : "") + text(value, 1) + unit
+
+panel = table("Readings", 3, 2, position = corner, textColor = silver)
+if bar.isLast and showPanel
+    say = state == 1 ? "both up" : state == -1 ? "both down" : "no agreement"
+    if not orElse(chart.isIntraday, false)
+        say = "intraday charts only"
+    else if chart.hasVolume == false
+        say = "no volume: use the future or a share"
+    else if isNone(opens) and not utcDay
+        say = "no session: set the exchange's timezone"
+    else if isNone(base)
+        say = "waits for the next day"
+    else if isNone(mid) or isNone(trendSide)
+        say = "not enough data yet"
+    else if not judged
+        say = "day too young"
+    tone = fade(black, 25)
+    cell(panel, 0, 0, "State", bgColor = tone)
+    cell(panel, 0, 1, say, textColor = white, bgColor = state == 1 ? green : state == -1 ? red : tone, align = "right")
+    cell(panel, 1, 0, "From VWAP", bgColor = tone)
+    cell(panel, 1, 1, reading(fromVwap, " SD"), textColor = abs(fromVwap) > outerSd ? orange : silver, bgColor = tone, align = "right")
+    cell(panel, 2, 0, "From Supertrend", bgColor = tone)
+    cell(panel, 2, 1, reading(fromTrend, " ATR"), bgColor = tone, align = "right")

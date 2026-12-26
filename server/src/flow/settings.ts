@@ -275,6 +275,8 @@ const RULES: Record<string, (data: Fields, say: Say, contract: Contract) => void
         two && name.startsWith("cross") ? "Compare latest and previous of two indicator nodes with two varCondition nodes and an andGate." : `${meant(name, Object.keys(contract.indicators))}get_flow_nodes with node "indicator" lists all names.`,
       );
     }
+    // The node hands the times over as plain numbers, so ta.vwap sees one single day.
+    if (name === "vwap") say("warning", "indicatorName", "This is not the VWAP of the day: it does not start again each morning, but covers all bars that the node loaded, up to 200.", "No Flow node gives the VWAP of the day. For an alert with it use the OpenScript study openscript-supertrend-vwap-study from get_strategy_templates, and say why.");
     if (text(params)) {
       let given: unknown;
       try {

@@ -86,7 +86,7 @@ Worker. `@modelcontextprotocol/sdk` 1.32.3, zod 4. Stateless Streamable HTTP at 
 | `build_symbol` | `tools/symbols.ts` | market, kind, base, expiry?, strike?, right? | The OpenAlgo symbol for a contract |
 | `explain_symbol` | `tools/symbols.ts` | `symbol`, `exchange?` | Its parts in words, or what is wrong. Says that it checks the format and not whether the contract is listed |
 | `get_supported_brokers` | `tools/brokers.ts` | `broker?`, `exchange?`, `market?` | From each broker's `plugin.json` plus its docs page |
-| `get_flow_nodes` | `tools/flow.ts` | `node?` | Node types of the Flow editor and the keys each one reads |
+| `get_flow_nodes` | `tools/flow.ts` | `node?`, `recipe?` | Node types of the Flow editor and the keys each one reads. With `recipe` one checked workflow of the skill `openalgo-flow-builder`, for programs that know only the server |
 | `check_flow_workflow` | `tools/flow.ts` | `workflow` (JSON text) | Finds unknown nodes, ignored keys, missing fields, wrong edges; points out order nodes |
 | `check_openscript` | `tools/openscript.ts` | `source` | Compiles with the real compiler (`openalgo-script`) and returns its errors with line and code |
 | `get_indicator` | `tools/indicators.ts` | `name`, `language` (`python`, `openscript`) | `openalgo.ta` function reference, or a study of the OpenScript library |

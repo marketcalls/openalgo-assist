@@ -89,6 +89,7 @@ says("template for India", tool("get_strategy_templates", id="india-ema-crossove
 says("no Indian engine for crypto", tool("get_strategy_templates", market="crypto", engine="openalgo"), "does not support crypto")
 says("OpenScript compiles", tool("check_openscript", source='//@version=1\nstudy("x")\nplot(close)'), '"ok"')
 says("Flow node", tool("get_flow_nodes", node="telegramAlert"), "message")
+says("Flow recipe", tool("get_flow_nodes", recipe="option-straddle"), "Run Now", "optionChain", never=("placeOrder",))
 says("Flow order node is explained as the user's own step", tool("get_flow_nodes", node="placeOrder"), "sandbox")
 says("CLI command", tool("get_cli_command", command="data history"), "openalgo data history")
 says("CLI: how to remove it", tool("get_cli_command", command="uninstall"), "remove")

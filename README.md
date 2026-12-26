@@ -11,7 +11,7 @@ Start with this:
 Or ask directly:
 
 - "I am new to OpenAlgo. How do I install it, and what can I build first?"
-- "Test a 20 and 50 day EMA crossover on RELIANCE. You choose the rest."
+- "Build a NIFTY options strategy with Supertrend and VWAP. You choose the rest."
 - "Write a Python backtest of an RSI strategy on Bitcoin that counts trading fees."
 - "Send me a Telegram message when NIFTY crosses a price. No orders, only the message."
 - "Here is my backtest result. Explain it. Can I trust it?"

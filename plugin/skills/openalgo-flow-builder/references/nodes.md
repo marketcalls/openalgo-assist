@@ -10,7 +10,7 @@ Every node also accepts `label`. Nodes with a result take `outputVariable`; the 
 
 | Node | Keys | Notes |
 |---|---|---|
-| `start` | `scheduleType`, `time`, `days`, `executeAt`, `intervalValue`, `intervalUnit`, `marketHoursOnly`, `marketHoursStart`, `marketHoursEnd`, `marketHoursExchange` | `manual` as type registers no schedule: only **Run** starts it |
+| `start` | `scheduleType`, `time`, `days`, `executeAt`, `intervalValue`, `intervalUnit`, `marketHoursOnly`, `marketHoursStart`, `marketHoursEnd`, `marketHoursExchange` | `manual` as type registers no schedule: only **Run Now** starts it |
 | `priceAlert` | needs `symbol`, `exchange`, `condition`; `price` or `priceLower` and `priceUpper` or `percentage`; `trigger` (`once`, `every_time`), `expiration` (`none`, `1h`, `4h`, `1d`, `1w`) | outgoing lines take `sourceHandle` |
 | `webhookTrigger` | `label` only | the body is `{{webhook.<key>}}` |
 | `orderUpdateTrigger` | `orderId` or `symbol`, `exchange`, `status`, `trigger` | tells about the user's own orders: `{{webhook.order_status}}`, `{{webhook.symbol}}`, `{{webhook.average_price}}` |
@@ -42,6 +42,9 @@ indicators of one series (`sma`, `ema`, `wma`, `stdev`, `highest`, `lowest`), no
 Not available as `indicator`: `crossover`, `crossunder`, `cross`, `correlation`, `beta`, `exrem`, `flip`, `valuewhen`,
 `median_bands`, `ulcerindex`, `vi`. For a crossover use two indicators and an `andGate`.
 
+`vwap` runs, but not as the VWAP of the day: it does not start again each morning and covers all bars the node loaded, up
+to 200. Do not use it for "price above VWAP".
+
 ## Symbols and options
 
 | Node | Needs | Also reads | Read it as |
@@ -56,7 +59,9 @@ Not available as `indicator`: `crossover`, `crossunder`, `cross`, `correlation`,
 - **Crypto works too:** `underlying` `BTC` or `ETH`, `exchange` `CRYPTO`. Which options exist depends on the connected
   exchange.
 - The `expiry` node answers `04-AUG-26`, the other three want `04AUG26` and refuse a date with dashes. So its answer cannot
-  be put into `expiryDate` as `{{v.data[0]}}`: read the date there, write it into the node, and change it after expiry.
+  be put into `expiryDate` as `{{v.data[0]}}`. For a workflow that always follows the nearest expiry, keep the list of
+  dates from [recipe 8](recipes.md) (boxes `exp`, `list` and `pick`). For a few days a date written by hand is enough, but
+  after that expiry every run fails and no message comes.
 
 ## The user's own account (reading only)
 

@@ -182,5 +182,14 @@
   {"question":"how do i turn on sandbox mode","group":"setup","answers":["docs/new-features/api-analyzer"]},
   {"question":"how do i get my openalgo api key","group":"setup","answers":["docs/cli/authentication","docs/security/practices"]},
   {"question":"uninstall the openalgo cli","group":"cli","answers":["docs/cli/installation"]},
+  {"question":"backtest nifty options with supertrend and vwap","group":"backtesting","answers":["docs/trading-platform/python/backtesting","docs/trading-platform/python/backtesting/examples/supertrend","docs/trading-platform/python/backtesting/examples/banknifty-futures-supertrend"]},
+  {"question":"short straddle backtest in python","group":"backtesting","answers":["docs/trading-platform/python/backtesting"],"holdout":true},
+  {"question":"can i backtest option selling","group":"backtesting","answers":["docs/trading-platform/python/backtesting"]},
+  {"question":"optimize supertrend period and multiplier","group":"backtesting","answers":["docs/trading-platform/python/backtesting/optimization","docs/trading-platform/python/backtesting/tutorial/09-find-better-settings","docs/trading-platform/python/backtesting/how-to"]},
+  {"question":"walk forward for option buying strategy","group":"backtesting","answers":["docs/trading-platform/python/backtesting/walk-forward","docs/trading-platform/python/backtesting/robustness"],"holdout":true},
+  {"question":"monte carlo drawdown of my option trades","group":"backtesting","answers":["docs/trading-platform/python/backtesting/results-and-reports","docs/trading-platform/python/backtesting/support-functions/metrics","docs/trading-platform/python/backtesting/robustness"]},
+  {"question":"nifty atm straddle price alert in flow","group":"flow","answers":["docs/flow-editor/flow-editor/node-reference","docs/flow-editor/flow-editor/market-data"],"holdout":true},
+  {"question":"option chain node expiry date format flow","group":"flow","answers":["docs/flow-editor/flow-editor/node-reference"]},
+  {"question":"supertrend with vwap bands indicator openscript","group":"openscript","answers":["web/script/library/vwap-bands-vwapbands","web/script/reference/technical-analysis"]},
   {"question":"cli shell completion","group":"cli","answers":["docs/cli/installation"]}
 ]

@@ -30,13 +30,13 @@ export const register: Register = (server, data) => {
     {
       title: "Get strategy templates",
       description:
-        "Use this when the user wants a whole script to start from, and before you write one yourself: a backtest (EMA crossover, Supertrend, RSI, opening range, VWAP, index futures, monthly rotation, crypto trend or breakout), a parameter sweep, a walk-forward test, a signal scanner, an indicator dashboard, a Telegram alert, a Monte Carlo check of trades, or an OpenScript study or strategy. " +
+        "Use this when the user wants a whole script to start from, and before you write one yourself: a backtest (bought index options with Supertrend and VWAP, opening range, index futures, monthly rotation, RSI, crypto trend or breakout, and more), optimization, walk-forward and Monte Carlo (india-options-walk-forward for options, others for shares, futures and crypto), a signal scanner, an indicator dashboard, a Telegram alert, or an OpenScript study or strategy. " +
         "Without id it lists the templates, filtered by market and engine. With id it returns the full code, the settings to change first, requirements, assumptions and limits. For research only: no template sends an order.",
       inputSchema: {
-        id: z.string().max(100).optional().describe("The id of one template, such as india-ema-crossover. Leave it out to get the list."),
+        id: z.string().max(100).optional().describe("The id of one template, such as india-supertrend-vwap-options. Leave it out to get the list."),
         market: Market.optional().describe("india for Indian exchanges, crypto for crypto exchanges"),
         engine: Engine.optional().describe(
-          "openalgo: openalgo.backtest, Indian exchanges only. vectorbt: used for crypto. openscript: for the /trading page. python: scanner, dashboard, alert and Monte Carlo",
+          "openalgo: openalgo.backtest, Indian exchanges only; it buys options but cannot sell one to open. vectorbt: used for crypto. openscript: for the /trading page. python: scanner, dashboard, alert and Monte Carlo",
         ),
       },
       outputSchema: {

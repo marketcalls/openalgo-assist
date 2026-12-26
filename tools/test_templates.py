@@ -152,6 +152,59 @@ def futures_daily(contract):
     return part
 
 
+@functools.cache
+def nfo_future():
+    """1-minute bars of a NIFTY future from the day it was listed: legs of one to three hours around 25,500."""
+    sessions = _sessions("NFO")
+    minutes = [pd.date_range(pd.Timestamp(row.open, tz="UTC"), pd.Timestamp(row.close, tz="UTC"), freq="1min", inclusive="left")
+               for row in sessions[pd.to_datetime(sessions["date"]) >= "2026-10-28"].itertuples()]
+    index = pd.DatetimeIndex(np.concatenate(minutes), tz="UTC")
+    rng = np.random.default_rng(_seed("NIFTY future"))
+    away, left = np.zeros(len(index)), 0
+    for i in range(1, len(index)):
+        if left == 0:  # most legs lead back to the middle, so the price stays between the strikes
+            left, leg = int(rng.integers(40, 200)), -np.sign(away[i - 1] or 1) * rng.uniform(-0.3, 1) * 5e-5
+        away[i], left = away[i - 1] + leg + rng.normal(0, 2.5e-4), left - 1
+    return _ohlc(index, np.diff(away, prepend=0), 25_500, "NIFTY future", 0.00015).round(1)
+
+
+def black76(future, strike, years, right):
+    """The worth of an option on a future at 13 percent volatility. Its time value is gone at expiry."""
+    from scipy.special import ndtr
+
+    spread, sign = 0.13 * np.sqrt(years), 1 if right == "CE" else -1
+    d1 = np.log(future / strike) / spread + spread / 2
+    return np.exp(-0.06 * years) * sign * (future * ndtr(sign * d1) - strike * ndtr(sign * (d1 - spread)))
+
+
+@functools.lru_cache(maxsize=200)
+def nfo_bars(symbol, interval, turn=None):
+    """The future or one of its options, with a small noise of its own. From `turn` on the future goes
+    the opposite way, and the options with it."""
+    bars = nfo_future()
+    if turn is not None:
+        bars = other_future(bars, turn, bars["close"][bars.index < turn].iloc[-1]).round(1)
+    option = re.fullmatch(r"[A-Z]+(\d{2}[A-Z]{3}\d{2})(\d+)(CE|PE)", symbol)
+    if option:
+        day, strike, right = option.groups()
+        expiry = pd.to_datetime(day, format="%d%b%y").tz_localize(IST) + pd.Timedelta("15:30:00")
+        years = ((expiry - bars.index) / pd.Timedelta("365D")).to_numpy()
+        noise = 1 + np.random.default_rng(_seed(symbol)).normal(0, 0.002, len(bars))
+        # A put is dearest where the future is lowest.
+        source = {"open": "open", "high": "high", "low": "low", "close": "close"}
+        if right == "PE":
+            source |= {"high": "low", "low": "high"}
+        worth = {to: black76(bars[of].to_numpy(), float(strike), years, right) * noise for to, of in source.items()}
+        ticks = {name: np.maximum((value / 0.05).round(), 1) * 0.05 for name, value in worth.items()}
+        bars = bars.assign(**{name: value.round(2) for name, value in ticks.items()})
+    if interval == "1m":
+        return bars
+    # A session lies on one day of UTC, and 09:15 IST is a whole number of steps after midnight.
+    step = "1D" if interval == "D" else interval.replace("m", "min")
+    return bars.resample(step).agg({"open": "first", "high": "max", "low": "min", "close": "last",
+                                    "volume": "sum", "oi": "last"}).dropna()
+
+
 def crypto_bars(symbol, interval):
     """Bars around the clock, in UTC, at crypto prices with fractions."""
     key = (interval, symbol)
@@ -199,11 +252,12 @@ class FakeServer:
 
     until: no bar opens at or after this time. future: from this time on the prices take the
     opposite way. clock: a function with the present time; the bar that is still open then gets
-    a wild price, to show that a template leaves it out.
+    a wild price, to show that a template leaves it out. gaps: a function (symbol, times) that says
+    which bars of a contract are missing.
     """
 
-    def __init__(self, until=None, future=None, clock=None):
-        self.until, self.future, self.clock = until, future, clock
+    def __init__(self, until=None, future=None, clock=None, gaps=None):
+        self.until, self.future, self.clock, self.gaps = until, future, clock, gaps
         self.messages, self.refused = [], []
 
     def post(self, url, json=None, **options):
@@ -226,8 +280,14 @@ class FakeServer:
 
     def bars(self, symbol, exchange, interval, start_date, end_date, **_):
         first, last = pd.Timestamp(start_date).date(), pd.Timestamp(end_date).date()
-        table = bars_for(symbol, exchange, interval, first, last)
-        if self.future is not None:
+        derivative = exchange == "NFO" and (interval != "D" or symbol.endswith(("CE", "PE")))
+        if derivative:
+            table = nfo_bars(symbol, interval, self.future).loc[str(first):str(last)]
+        else:
+            table = bars_for(symbol, exchange, interval, first, last)
+        if self.gaps is not None:
+            table = table[~self.gaps(symbol, table.index)]
+        if self.future is not None and not derivative:
             pivot = 820
             if interval == "D":
                 name = re.match(r"[A-Z]+", symbol)[0] if exchange == "NFO" else symbol
@@ -259,11 +319,23 @@ def fake_client(**settings):
 # ---------------------------------------------------------------- running a template
 
 def load(name, **settings):
-    """The template as a module, with its settings changed where a test needs a quicker run."""
+    """The template as a module, with its settings changed where a test needs a quicker run.
+
+    A setting changes at its own line, as when the user edits the file, so everything the file works
+    out from it (a contract name, a list of strikes) follows.
+    """
     spec = importlib.util.spec_from_file_location(name.replace("-", "_"), FOLDER / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
+    tree = ast.parse((FOLDER / f"{name}.py").read_text())
+    body = []
+    for line in tree.body:
+        body.append(line)
+        if isinstance(line, ast.Assign):
+            names = {n.id for n in ast.walk(line) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+            body += [ast.parse(f"{s} = _changed[{s!r}]").body[0] for s in settings if s in names]
+    tree.body, module._changed = body, settings
+    exec(compile(tree, spec.origin, "exec"), module.__dict__)
     for setting, value in settings.items():
         assert hasattr(module, setting), f"{name} has no setting {setting}"
         setattr(module, setting, value)
@@ -292,6 +364,7 @@ ENGINE = {
     "india-vwap-intraday": {"PERIODS": SHORT},
     "india-index-futures-roll": {},
     "india-momentum-rotation": {},
+    "india-supertrend-vwap-options": {},
 }
 pytestmark = pytest.mark.filterwarnings("ignore")
 
@@ -331,10 +404,23 @@ def test_no_order_and_no_key(path):
 
     assert names_on("client") <= {"history", "telegram"}
     assert names_on("bt") <= {"Strategy", "backtest", "optimize", "walk_forward", "robustness",
-                              "size", "pct", "points", "errors", "costs"}
+                              "size", "pct", "points", "errors", "costs", "data", "reference"}
+    # Of bt.data only the function that reads bars.
+    assert {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)
+            and isinstance(n.value, ast.Attribute) and n.value.attr == "data"
+            and isinstance(n.value.value, ast.Name) and n.value.value.id == "bt"} <= {"load_bars"}
     imported = {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     imported |= {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
-    assert imported <= {"os", "time", "warnings", "numpy", "pandas", "vectorbt", "openalgo", "ccxt", "plotly"}
+    assert imported <= {"os", "time", "math", "warnings", "importlib", "numpy", "pandas", "vectorbt", "openalgo", "ccxt",
+                        "plotly"}
+    # importlib is for one thing: a second template, by the name in a constant, which passes this test itself.
+    if "importlib" in imported:
+        assert names_on("importlib") == {"import_module"}
+        calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "import_module"]
+        assert [ast.unparse(c) for c in calls] == ["importlib.import_module(STRATEGY)"]
+        assert re.findall(r'^STRATEGY = "(.+?)"', text, re.M) == [OPTIONS]
+        assert names_on("rules") <= {"connect", "contracts", "SupertrendVwapOptions", "PERIODS", "CAPITAL", "FUTURE",
+                                     "EXCHANGE", "INTERVAL", "SLIPPAGE_PCT", "SQUARE_OFF", "MAX_TRADES", "report"}
 
     # The key comes from the environment, and the only address is the user's own computer.
     assert not re.search(r"[0-9a-fA-F]{24,}", text)
@@ -409,18 +495,23 @@ def test_missing_prices_end_with_two_plain_lines(name, monkeypatch):
 
     client = fake_client(until=pd.Timestamp("2015-06-01", tz="UTC"))
     monkeypatch.setattr(openalgo, "api", lambda **_: client)
+    # Python looks for a second template in the folder of the first.
+    monkeypatch.syspath_prepend(str(FOLDER))
+    monkeypatch.delitem(sys.modules, OPTIONS, raising=False)
     shutil.rmtree(os.environ["OPENALGO_BT_CACHE"], ignore_errors=True)
     with pytest.raises(SystemExit) as stop, contextlib.redirect_stdout(io.StringIO()):
         runpy.run_path(str(FOLDER / f"{name}.py"), run_name="__main__")
     lines = str(stop.value).strip().split("\n")
     assert len(lines) == 2 and lines[0].startswith("Stopped: ")
-    assert load(name).EXCHANGE in lines[0], "it names the symbol"
+    module = load(name)
+    assert getattr(module, "rules", module).EXCHANGE in lines[0], "it names the symbol"
     assert "Historify" in lines[1]
 
 
-@pytest.mark.parametrize("name", ["india-opening-range-breakout", "india-vwap-intraday"])
+@pytest.mark.parametrize("name", ["india-opening-range-breakout", "india-vwap-intraday",
+                                  "india-supertrend-vwap-options"])
 def test_intraday_times(name):
-    results, module = run(name, PERIODS=SHORT), load(name)
+    results, module = run(name, **ENGINE[name]), load(name)
     for result in results.values():
         trades = result.trade_list()
         entry, exit_ = trades["entry_time"], trades["exit_time"]
@@ -442,6 +533,491 @@ def test_vwap_entries_against_a_vwap_worked_out_here():
     signal = pd.DatetimeIndex(result.trade_list()["entry_time"]) - pd.Timedelta("5min")
     assert len(signal) > 0 and above.loc[signal].all()
     assert not above.loc[signal - pd.Timedelta("5min")].any()
+
+
+# ---------------------------------------------------------------- bought options
+
+OPTIONS = "india-supertrend-vwap-options"
+EIGHT_DAYS = {"In-sample": ("2026-11-11", "2026-11-20")}
+FIVE = pd.Timedelta("5min")
+
+
+def options_run(server=None, **settings):
+    """One short period of the options template, with its entry orders."""
+    result = run(OPTIONS, server, **{"PERIODS": EIGHT_DAYS, **settings})["In-sample"]
+    orders = result.orders
+    return result, orders[orders["side"] == "BUY"] if len(orders) else orders
+
+
+def agreement_by_hand(period=10, multiplier=3.0):
+    """CE, PE or None for every 5-minute bar of the future, by the time the bar closed. Supertrend and
+    VWAP are worked out here, without the package."""
+    bars = nfo_bars("NIFTY25JAN27FUT", "5m").tz_convert(IST)
+    high, low, close = (bars[name].to_numpy() for name in ("high", "low", "close"))
+    before = np.r_[close[0], close[:-1]]
+    true_range = np.maximum(high, before) - np.minimum(low, before)
+    average = pd.Series(true_range).ewm(alpha=1 / period, adjust=False).mean().to_numpy()
+    upper, lower = (high + low) / 2 + multiplier * average, (high + low) / 2 - multiplier * average
+    up = np.ones(len(bars), dtype=bool)
+    for i in range(1, len(bars)):
+        if close[i - 1] <= upper[i - 1]:
+            upper[i] = min(upper[i], upper[i - 1])
+        if close[i - 1] >= lower[i - 1]:
+            lower[i] = max(lower[i], lower[i - 1])
+        up[i] = close[i] >= lower[i] if up[i - 1] else close[i] > upper[i]
+    typical, day = (bars["high"] + bars["low"] + bars["close"]) / 3, bars.index.date
+    vwap = (typical * bars["volume"]).groupby(day).cumsum() / bars["volume"].groupby(day).cumsum()
+    sides = np.where(up & (close > vwap), "CE", np.where(~up & (close < vwap), "PE", ""))
+    return pd.Series(sides, index=bars.index + FIVE)
+
+
+def test_the_made_up_options_behave_like_options():
+    future = nfo_bars("NIFTY25JAN27FUT", "5m")["close"]
+    call, put = (nfo_bars(f"NIFTY25JAN2725500{right}", "5m")["close"] for right in ("CE", "PE"))
+    assert call.pct_change().corr(future.pct_change()) > 0.8
+    assert put.pct_change().corr(future.pct_change()) < -0.8
+    # Call less put is the future less the strike, but for interest and the noise.
+    assert ((call - put) - (future - 25_500)).abs().max() < 20
+    # Time value goes: at the same price of the future an option is worth less a month later.
+    assert black76(25_500, 25_500, 30 / 365, "CE") < 0.8 * black76(25_500, 25_500, 60 / 365, "CE")
+    assert black76(25_500, 25_400, 1e-9, "CE") == pytest.approx(100, abs=0.01)
+
+
+def test_options_are_bought_when_the_two_start_to_agree():
+    """A call after both turned up and a put after both turned down, on that bar and on no other."""
+    results, module = run(OPTIONS), load(OPTIONS)
+    side = agreement_by_hand(module.ATR_PERIOD, module.MULTIPLIER)
+    starts = side[(side != "") & (side != side.shift())]
+    clock = starts.index.strftime("%H:%M")
+    starts = starts[(clock >= module.FIRST_ENTRY) & (clock < module.LAST_ENTRY)]
+    for name, result in results.items():
+        assert not result.orders["symbol"].str.endswith("FUT").any(), "the future only gives signals"
+        bought = result.orders[result.orders["side"] == "BUY"].set_index("decided_at")["symbol"].str[-2:]
+        assert set(bought) == {"CE", "PE"} and bought.index.is_unique
+        assert (starts.reindex(bought.index) == bought).all()
+        # A start that brought no order fell into a trade that was still open.
+        first, last = module.PERIODS[name]
+        trades = result.trade_list()
+        for moment in starts.loc[first:last].index.difference(bought.index):
+            assert ((trades["entry_time"] <= moment) & (moment <= trades["exit_time"])).any(), moment
+        # One position at a time.
+        assert (trades["entry_time"].to_numpy()[1:] >= trades["exit_time"].to_numpy()[:-1]).all()
+
+
+@pytest.mark.parametrize("step", [100, 50])
+def test_the_strike_is_the_nearest_to_the_future(step, capsys):
+    result, bought = options_run(STEP=step)
+    closes = nfo_bars("NIFTY25JAN27FUT", "5m")["close"]
+    assert len(bought) > 10 and bought["symbol"].nunique() > 3
+    for moment, symbol in zip(bought["decided_at"], bought["symbol"]):
+        close, strike = closes[moment.tz_convert("UTC") - FIVE], int(symbol[-7:-2])
+        assert strike % step == 0 and abs(strike - close) <= step / 2
+    # A call and a put for every strike between the lowest and the highest price are loaded.
+    first, last = EIGHT_DAYS["In-sample"]
+    lowest, highest = (round(price / step) for price in closes.loc[first:last].agg(["min", "max"]))
+    assert f"Options      : {2 * (highest - lowest + 1)} loaded, 0 without prices" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("settings", [{}, {"RISK_PCT": 4, "CAPITAL": 3_000_000}, {"STOP_PCT": 3}])
+def test_an_option_trade_risks_no_more_than_allowed(settings):
+    result, _ = options_run(**settings)
+    module, trades = load(OPTIONS, **settings), result.trade_list()
+    assert len(trades) > 5 and (trades["quantity"] % 65 == 0).all()
+    # Nothing is open at a decision, so the account is the capital and all that was won or lost.
+    account = module.CAPITAL + trades["net_pnl"].cumsum().shift(fill_value=0)
+    for trade, money in zip(trades.itertuples(), account):
+        premium = nfo_bars(trade.symbol, "5m")["close"][trade.entry_time.tz_convert("UTC") - FIVE]
+        risk = trade.quantity * premium * module.STOP_PCT / 100
+        assert 0 < risk <= money * module.RISK_PCT / 100
+    stopped = trades[trades["exit_reason"] == "leg_sl"]
+    assert len(stopped) or settings.get("STOP_PCT") != 3
+    assert (stopped["exit_price"] / stopped["entry_price"]).between(0.96, 0.971).all()
+
+
+def test_no_lot_no_trade_and_the_output_counts_it(capsys):
+    result, bought = options_run(RISK_PCT=0.1)
+    shown = capsys.readouterr().out
+    assert len(result.trade_list()) == 0 and len(bought) == 0
+    assert len(result.skipped) > 5
+    assert f"Not traded   : {len(result.skipped)} signals where one lot risked more than 0.1 percent" in shown
+
+
+def test_options_run_without_any_signal(capsys):
+    result, _ = options_run(FIRST_ENTRY="14:00", LAST_ENTRY="14:00")
+    shown = capsys.readouterr().out
+    assert len(result.trade_list()) == 0
+    assert "Not traded   : 0 signals" in shown and re.search(r"double slippage +0 +0\n", shown)
+
+
+def test_options_leave_in_time():
+    results, module = run(OPTIONS), load(OPTIONS)
+    trades = pd.concat([r.trade_list() for r in results.values()])
+    orders = pd.concat([r.orders for r in results.values()])
+    clock = orders[orders["side"] == "BUY"]["decided_at"].dt.strftime("%H:%M")
+    assert module.FIRST_ENTRY <= clock.min() and clock.max() < module.LAST_ENTRY
+    held = trades["exit_time"] - trades["entry_time"]
+    assert held.max() == module.MAX_BARS * FIVE
+    assert (held[trades["exit_reason"] == "time_exit"] == held.max()).all()
+    # Lost agreement: the trade ends at the first bar on which the two no longer say the same.
+    side = agreement_by_hand(module.ATR_PERIOD, module.MULTIPLIER)
+    lost = trades[trades["exit_reason"] == "signal"]
+    assert len(lost) > 10
+    for trade in lost.itertuples():
+        during = side.loc[trade.entry_time:trade.exit_time]
+        assert (during.iloc[:-1] == trade.symbol[-2:]).all() and during.iloc[-1] != trade.symbol[-2:]
+
+
+def test_no_option_is_bought_on_the_expiry_day():
+    """The contracts of November: they end on Monday the 23rd, because the 24th is a holiday."""
+    period = {"In-sample": ("2026-11-11", "2026-11-23")}
+    result, bought = options_run(EXPIRY="23NOV26", PERIODS=period)
+    assert len(result.trade_list()) > 5
+    last_day = pd.Timestamp("2026-11-23").date()
+    assert bought["decided_at"].dt.date.max() < last_day
+    # The same future had signals on that day: with the January contracts they are traded.
+    _, january = options_run(PERIODS=period)
+    assert (january["decided_at"].dt.date == last_day).any()
+
+
+def test_an_option_without_any_price_is_left_out_and_named(capsys):
+    """Far strikes may not trade for weeks. The engine alone would stop the whole run at the first one."""
+    _, bought = options_run()
+    capsys.readouterr()
+    lost = bought.iloc[4]["symbol"]
+    _, other = options_run({"gaps": lambda symbol, times: np.full(len(times), symbol == lost)})
+    shown = capsys.readouterr().out
+    assert re.search(rf"^Options      : \d+ loaded, 1 without prices in these dates {lost}$", shown, re.M)
+    assert len(other) > 5 and lost not in set(other["symbol"])
+    assert re.search(r"[1-9]\d* where the option did not trade in time", shown)
+    # Up to the first signal that needed it nothing is different.
+    until = bought[bought["symbol"] == lost]["decided_at"].iloc[0]
+    same = ["decided_at", "symbol", "quantity_units"]
+    before = bought[bought["decided_at"] < until][same]
+    assert before.to_numpy().tolist() == other[other["decided_at"] < until][same].to_numpy().tolist()
+    # No option at all: the run ends in peace and says why nothing was traded.
+    result, _ = options_run({"gaps": lambda symbol, times: np.full(len(times), not symbol.endswith("FUT"))})
+    shown = capsys.readouterr().out
+    assert len(result.orders) == 0 and "Options      : 0 loaded, " in shown
+    assert re.search(r"[1-9]\d* where the option did not trade in time", shown)
+
+
+def test_an_option_that_does_not_trade_is_not_bought_late(capsys):
+    result, _ = options_run()
+    first = result.trade_list().iloc[0]
+    capsys.readouterr()
+
+    def missing(begin):
+        return lambda symbol, times: ((symbol == first["symbol"]) & (times >= begin)
+                                      & (times < first["entry_time"] + pd.Timedelta("40min")))
+
+    # No bar after the decision: the order waits two bars and is withdrawn.
+    _, bought = options_run({"gaps": missing(first["entry_time"])})
+    assert bought.iloc[0][["decided_at", "symbol", "status"]].tolist() == [first["entry_time"], first["symbol"], "Canceled"]
+    assert re.search(r"[1-9]\d* where the option did not trade in time", capsys.readouterr().out)
+    # No bar at the decision either: no order at all.
+    _, bought = options_run({"gaps": missing(first["entry_time"] - FIVE)})
+    assert first["entry_time"] not in set(bought["decided_at"])
+    assert re.search(r"[1-9]\d* where the option did not trade in time", capsys.readouterr().out)
+
+
+def test_option_orders_do_not_look_ahead():
+    """The future turns round at the very moment of a decision: nothing up to it changes."""
+    result, bought = options_run()
+    moments = bought["decided_at"].iloc[[3, len(bought) // 2, -3]]
+    for moment in moments:
+        until = moment + pd.Timedelta("1s")  # this decision counts too
+        other, _ = options_run({"future": moment.tz_convert("UTC")})
+        assert decided(other, before=until) == decided(result, before=until)
+        assert decided(other) != decided(result)
+
+
+def test_what_the_costs_took_and_the_stress_table(capsys):
+    result, _ = options_run()
+    shown = capsys.readouterr().out
+    trades, m = result.trade_list(), result.metrics
+    charges, slippage = m["total_costs"], m["total_slippage"]
+    before = trades["net_pnl"].sum() + charges + slippage
+    assert slippage > 0 and f"Before both  : Rs {before:,.2f}" in shown
+    assert before > 0 and f"they took {(charges + slippage) / before:.0%} of it" in shown
+    table = {label: (int(count), int(net.replace(",", ""))) for label, count, net in
+             re.findall(r"^(as above|double slippage|entries one bar later) +(\d+) +(-?[\d,]+)$", shown, re.M)}
+    assert table["as above"] == (len(trades), round(m["net_profit"]))
+    # Twice the slippage costs about the same amount once more.
+    lost = table["as above"][1] - table["double slippage"][1]
+    assert table["double slippage"][0] == len(trades) and 0.8 * slippage < lost < 1.2 * slippage
+    late = result.rerun(delay_entries=1)
+    assert table["entries one bar later"] == (len(late.trade_list()), round(late.metrics["net_profit"]))
+    fills = late.trade_list()["entry_time"]
+    decisions = set(late.orders[late.orders["side"] == "BUY"]["decided_at"] + FIVE)
+    assert set(fills) <= decisions
+
+
+def test_a_stress_run_that_got_other_prices_says_so(monkeypatch, capsys):
+    """The server gives the bars before the start once and fails to repeat them for the stress runs."""
+    post = FakeServer.post
+
+    def failing(self, url, json=None, **options):
+        if json.get("symbol", "").endswith("FUT") and json.get("end_date", "9") < "2026-11-01":
+            raise ConnectionError("made-up failure")
+        return post(self, url, json=json, **options)
+
+    options_run()
+    assert "do not compare" not in capsys.readouterr().out
+    monkeypatch.setattr(FakeServer, "post", failing)
+    options_run()
+    marked = re.findall(r"^(.+?) +\d+ +-?[\d,]+  \(got other prices, do not compare\)$", capsys.readouterr().out, re.M)
+    assert marked == ["double slippage", "entries one bar later"]
+
+
+# ---------------------------------------------------------------- the options strategy, tested further
+
+RESEARCH = "india-options-walk-forward"
+WHOLE = ("2026-11-11", "2026-12-24")
+SMALL = {"atr_period": (10,), "multiplier": (3.0, 4.0)}
+
+
+def research(monkeypatch, server=None, strategy=None, **settings):
+    """Runs the research template beside the strategy template, each with its own changed settings.
+    Returns the results, the template, the strategy file and what was asked of the server."""
+    rules, client, asked = load(OPTIONS, **(strategy or {})), fake_client(**(server or {})), []
+    post = client.client.post
+
+    def noted(url, json=None, **options):
+        asked.append((url.split("/api/v1/")[1], json))
+        return post(url, json=json, **options)
+
+    client.client.post = noted
+    rules.connect = lambda: client
+    monkeypatch.setitem(sys.modules, OPTIONS, rules)
+    shutil.rmtree(os.environ["OPENALGO_BT_CACHE"], ignore_errors=True)
+    module = load(RESEARCH, **settings)
+    results = module.main()
+    assert client.client.refused == []
+    return results, module, rules, asked
+
+
+def test_research_prints_its_three_parts(monkeypatch, capsys):
+    results, module, rules, asked = research(monkeypatch)
+    shown = capsys.readouterr().out
+    first, second, third = (shown.index(title) for title in ("1. Optimization, 2026-11-11 to 2026-12-04 only",
+                            "2. Walk-forward, 2026-11-11 to 2026-12-24", "3. Monte Carlo of the plain setting"))
+    assert first < second < third
+    # 1. The table, the best one with its neighbours, and the luck figures of the engine.
+    sweep = results["sweep"]
+    table = sweep.table.set_index(["atr_period", "multiplier"])
+    best = tuple(sweep.best.values())
+    assert len(table) == 9 and table["net_profit"].idxmax() == best
+    assert re.search(rf"^ +{best[0]} +{best[1]} +{table.loc[best, 'net_profit']:.2f} .* best$", shown, re.M)
+    steps = [abs(np.array([module.GRID[k].index(v) for k, v in zip(module.GRID, row)])
+                 - [module.GRID[k].index(v) for k, v in zip(module.GRID, best)]).max() for row in table.index]
+    assert shown.count("next to it") == steps.count(1) >= 3
+    assert f"Deflated Sharpe ratio   : {sweep.deflated_sharpe:.2f}" in shown
+    assert f"Overfitting probability : {sweep.overfitting_probability:.2f}" in shown
+    assert f"The best: Rs {table['net_profit'].max():,.0f}" in shown
+    assert "Both rest on 17 trading days" in shown
+    # The plain setting earns in the search what it earns in the strategy's own run.
+    alone = run(OPTIONS)["In-sample"].metrics
+    assert table.loc[(10, 3.0), "net_profit"] == alone["net_profit"] and table.loc[(10, 3.0), "trades"] == alone["trades"]
+    # 2. The folds, the profit of the tested days only, the efficiency and the warning.
+    walk = results["walk"]
+    assert len(walk.folds) == 3 and (walk.folds["trades"] > 5).all()
+    assert f"Net profit, tested days : Rs {walk.net_profit:,.2f}" in shown
+    assert f"Efficiency              : {walk.efficiency:.2f}" in shown
+    assert f", {(walk.folds['net_profit'] > 0).sum()} of 3 tested folds made money" in shown
+    assert "Too few trades to judge: a tested part with under 30 trades" in shown and "was not tested" not in shown
+    # 3. The three cases of both kinds, in percent.
+    count = len(results["plain"].trade_list())
+    assert f"31 days and {count} trades, drawn again 1,000 times" in shown
+    assert count >= 30 and "too little to be trusted" not in shown
+    for study in results["studies"].values():
+        for level, case in ((0.05, "bad"), (0.5, "middle"), (0.95, "good")):
+            back, fall = study.percentiles.loc[level, ["final_return", "max_drawdown"]] * 100
+            assert re.search(rf"{case} +{back:.2f} +{fall:.2f}$", shown, re.M)
+        assert study.actual["final_return"] == pytest.approx(results["plain"].metrics["net_profit"] / rules.CAPITAL)
+        # Read at the end of a day or trade, so never deeper than the drawdown in the report above it.
+        assert results["plain"].metrics["max_drawdown"] <= study.actual["max_drawdown"] < 0
+    # The strategy file keeps the engine's warnings quiet, so its report has to show them.
+    report = shown[shown.index("The plain setting (as in the strategy file), 2026-11-11 to 2026-12-24"):third]
+    assert "Not traded   : 0 signals" in report and "Fills, stops : on 1m bars" in report
+    assert re.search(r"^Note: charges: .* are verified only up to an earlier date", report, re.M)
+    # The number of requests that templates.json names.
+    named = int(re.search(r"20 options asked the server about (\d+) times", " ".join(INFO[RESEARCH]["limits"]))[1])
+    assert "Options      : 20 loaded" in shown and abs(len(asked) - named) < 15
+
+
+def test_the_search_never_sees_the_second_period(monkeypatch):
+    import openalgo.backtest as bt
+
+    optimize, periods = bt.optimize, []
+    monkeypatch.setattr(bt, "optimize", lambda *a, **k: (periods.append((k["start"], k["end"])), optimize(*a, **k),
+                                                         asked_by_then.append(len(asked)))[1])
+    asked, asked_by_then = [], []
+    post = FakeServer.post
+    monkeypatch.setattr(FakeServer, "post", lambda self, url, json=None, **o: (asked.append(json), post(self, url, json=json, **o))[1])
+    settings = {"GRID": SMALL, "FOLDS": 2}
+    results, _, rules, _ = research(monkeypatch, **settings)
+    split = rules.PERIODS["In-sample"][1]
+    assert periods == [rules.PERIODS["In-sample"]]
+    before = [request["end_date"] for request in asked[:asked_by_then[0]] if "end_date" in request]
+    assert len(before) > 50 and max(before) <= split
+    assert max(request["end_date"] for request in asked if "end_date" in request) > split
+    # Another future from the second period on changes the walk and nothing in the search.
+    other, *_ = research(monkeypatch, {"future": pd.Timestamp("2026-12-07", tz="UTC")}, **settings)
+    pd.testing.assert_frame_equal(other["sweep"].table, results["sweep"].table)
+    assert not other["walk"].folds.equals(results["walk"].folds)
+
+
+def test_the_walk_equals_separate_runs(monkeypatch):
+    """Each fold by hand, on the server's own bars and with the options of its own dates only: the same
+    pick, the same trades. So the longer list of options and the bars kept in memory change nothing."""
+    import openalgo.backtest as bt
+
+    results, module, rules, _ = research(monkeypatch, GRID={"atr_period": (10, 14), "multiplier": (2.0, 3.0)})
+    walk, client, total = results["walk"], rules.connect(), 0
+    whole = module.Strategy.symbols
+    for fold in walk.folds.itertuples():
+        inside, tested = [(f"{a:%Y-%m-%d}", f"{b:%Y-%m-%d}") for a, b in (
+            (fold.in_sample_start, fold.in_sample_end), (fold.out_of_sample_start, fold.out_of_sample_end))]
+        assert inside[1] < tested[0]
+        module.Strategy.symbols = quiet(rules.contracts, client, *inside)
+        sweep = bt.optimize(module.Strategy, client, start=inside[0], end=inside[1], workers=1, **module.GRID, **module.ACCOUNT)
+        assert sweep.best == {"atr_period": fold.atr_period, "multiplier": fold.multiplier}
+        module.Strategy.symbols = quiet(rules.contracts, client, *tested)
+        assert len(module.Strategy.symbols) < len(whole)
+        alone = bt.backtest(module.Strategy, client, start=tested[0], end=tested[1], params=sweep.best, **module.ACCOUNT)
+        assert (len(alone.trade_list()), alone.metrics["net_profit"]) == (fold.trades, pytest.approx(fold.net_profit, abs=0.005))
+        total += alone.metrics["net_profit"]
+    assert walk.net_profit == pytest.approx(total, abs=0.01)
+
+
+def test_worker_processes_lose_the_options(monkeypatch):
+    """The reason for workers=1. When this fails, the engine has changed: more processes may work now."""
+    import importlib
+
+    import openalgo.backtest as bt
+
+    # The real file, because a worker process looks for it by its name.
+    monkeypatch.syspath_prepend(str(FOLDER))
+    monkeypatch.delitem(sys.modules, OPTIONS, raising=False)
+    rules, client = importlib.import_module(OPTIONS), fake_client()
+    module = load(RESEARCH)
+    rules.SupertrendVwapOptions.symbols = quiet(rules.contracts, client, *WHOLE)
+
+    def folds(workers):
+        return bt.walk_forward(module.Strategy, client, start=WHOLE[0], end=WHOLE[1], folds=2, workers=workers,
+                               **SMALL, **module.ACCOUNT).folds
+
+    assert (folds(1)["trades"] > 10).all()
+    assert (folds(2)["trades"] == 0).all() and (folds(2)["net_profit"] == 0).all()
+
+
+def test_monte_carlo_is_repeatable_and_agrees_with_draws_made_here(monkeypatch, capsys):
+    settings = {"GRID": SMALL, "FOLDS": 2}
+    results, module, _, _ = research(monkeypatch, **settings)
+    capsys.readouterr()
+    again = module.monte_carlo(results["plain"])
+    shown = capsys.readouterr().out
+    for what, study in results["studies"].items():
+        pd.testing.assert_frame_equal(again[what].runs, study.runs)
+    module.SEED = 8
+    assert not module.monte_carlo(results["plain"])["trades"].runs.equals(again["trades"].runs)
+    assert "too little to be trusted" not in shown
+    # Lists of as many trades, drawn with repeats, booked one after another on the capital.
+    pnl = results["plain"].trade_list()["net_pnl"].to_numpy()
+    drawn = np.random.default_rng(1).choice(pnl, size=(20_000, len(pnl)))
+    account = module.ACCOUNT["capital"] + np.cumsum(drawn, axis=1)
+    peak = np.maximum(np.maximum.accumulate(account, axis=1), module.ACCOUNT["capital"])
+    mine = {"final_return": account[:, -1] / module.ACCOUNT["capital"] - 1, "max_drawdown": (account / peak - 1).min(axis=1)}
+    for name, values in mine.items():
+        theirs = again["trades"].percentiles.loc[[0.05, 0.5, 0.95], name]
+        np.testing.assert_allclose(theirs, np.percentile(values, [5, 50, 95]), atol=0.006)
+
+
+def test_research_without_any_signal(monkeypatch, capsys):
+    results, *_ = research(monkeypatch, strategy={"FIRST_ENTRY": "14:00", "LAST_ENTRY": "14:00"}, GRID=SMALL, FOLDS=2)
+    shown = capsys.readouterr().out
+    assert "No combination made money in these days: there is nothing to pick." in shown
+    assert "Deflated" not in shown and "nan" not in shown and "next to it" not in shown
+    for fold in (1, 2):
+        assert f"Fold {fold}: no combination made money on the picking days, so its pick says nothing." in shown
+    assert "Efficiency              : cannot be judged" in shown and "Too few trades to judge" in shown
+    assert "Without a trade there is nothing to draw." in shown and results["studies"] == {}
+
+
+def test_research_says_why_little_was_traded(monkeypatch, capsys):
+    """An account too small for one lot, and options that trade only now and then: without a word on it
+    the reader would blame the rules."""
+    settings = {"GRID": SMALL, "FOLDS": 2}
+    research(monkeypatch, strategy={"CAPITAL": 100_000}, **settings)
+    assert re.search(r"Not traded   : [1-9]\d+ signals where one lot risked more than 1 percent", capsys.readouterr().out)
+
+    def thin(symbol, times):
+        """Three of five 5-minute bars of an option are missing, the same ones for every question."""
+        blocks = np.asarray(times.as_unit("s").asi8 // 300 + _seed(symbol)).astype("uint64")
+        return (pd.util.hash_array(blocks) % 5 >= 2) & (not symbol.endswith("FUT"))
+
+    results, *_ = research(monkeypatch, {"gaps": thin}, **settings)
+    missed = int(re.search(r"(\d+) where the option did not trade in time", capsys.readouterr().out)[1])
+    assert 0 < len(results["plain"].trade_list()) < missed
+
+
+def test_research_with_few_trades_and_the_stop_loss_in_the_grid(monkeypatch, capsys):
+    """The start in the middle of a month matters too: bt.walk_forward alone would stop, because the bars
+    before it hold no close of the month before."""
+    periods = {"In-sample": ("2026-11-16", "2026-11-20"), "Out-of-sample": ("2026-11-23", "2026-11-27")}
+    results, *_ = research(monkeypatch, strategy={"PERIODS": periods}, GRID={"stop_pct": (3, 15)}, FOLDS=2)
+    shown = capsys.readouterr().out
+    assert 0 < len(results["plain"].trade_list()) < 30 and "Under 30 trades these ranges rest on too little" in shown
+    profit = results["sweep"].table.set_index("stop_pct")["net_profit"]
+    assert profit[3] != profit[15]
+    assert f"Next to the best        : 0% made money, the middle one Rs {profit[3]:,.0f}. The best: Rs {profit[15]:,.0f}" in shown
+    assert re.search(r"^Note: The best combination .* looks like a lone spike, not a plateau$", shown, re.M)
+    # Five days are too few to split into halves and compare them.
+    assert "Overfitting probability : cannot be judged" in shown
+
+
+def test_an_option_without_prices_in_a_part_costs_a_fold_and_the_output_says_so(monkeypatch, capsys):
+    """The engine leaves such a fold out without a word. The search has a list of its own and goes on."""
+    settings = {"GRID": SMALL, "FOLDS": 2}
+    whole, module, *_ = research(monkeypatch, **settings)
+    lost, folds = "NIFTY25JAN2725800CE", whole["walk"].folds
+    assert lost in module.Strategy.symbols and (folds["trades"] > 0).all()
+    capsys.readouterr()
+    start, end = (pd.Timestamp(folds.loc[2, name], tz="UTC") for name in ("out_of_sample_start", "out_of_sample_end"))
+    gap = {"gaps": lambda symbol, times: np.asarray((symbol == lost) & (times >= start) & (times < end + pd.Timedelta("1D")))}
+    other, *_ = research(monkeypatch, gap, **settings)
+    shown = capsys.readouterr().out
+    assert re.findall(r"Fold (\d) was not tested", shown) == ["2"]
+    assert other["walk"].net_profit == pytest.approx(folds.loc[1, "net_profit"], abs=0.01)
+    # The engine's own share counts the lost fold as one that lost, and its efficiency the days in between.
+    assert f", {int(folds.loc[1, 'net_profit'] > 0)} of 1 tested folds made money" in shown
+    assert "Efficiency              : cannot be judged" in shown
+    # Without prices in the whole first period: the engine alone would stop the search at this option.
+    split = pd.Timestamp("2026-12-07", tz="UTC")
+    late = {"gaps": lambda symbol, times: np.asarray((symbol == lost) & (times < split))}
+    other, *_ = research(monkeypatch, late, **settings)
+    pd.testing.assert_frame_equal(other["sweep"].table, whole["sweep"].table)
+    assert "Fold 1 was not tested" in capsys.readouterr().out
+    # Prices on the last day only: no fold is left, and no figure pretends to be one.
+    never = {"gaps": lambda symbol, times: np.asarray((symbol == lost) & (times < pd.Timestamp(WHOLE[1], tz="UTC")))}
+    research(monkeypatch, never, **settings)
+    shown = capsys.readouterr().out
+    assert shown.count("was not tested") == 2 and "Net profit, tested days" not in shown and "3. Monte Carlo" in shown
+
+
+def test_research_without_the_strategy_file(monkeypatch, tmp_path):
+    shutil.copy(FOLDER / f"{RESEARCH}.py", tmp_path)
+    monkeypatch.setattr(sys, "path", [str(tmp_path), *(p for p in sys.path if Path(p) != FOLDER)])
+    monkeypatch.delitem(sys.modules, OPTIONS, raising=False)
+    with pytest.raises(SystemExit) as stop:
+        runpy.run_path(str(tmp_path / f"{RESEARCH}.py"), run_name="__main__")
+    lines = str(stop.value).strip().split("\n")
+    assert len(lines) == 2 and lines[0] == f"Stopped: {OPTIONS}.py is not in this folder."
+    assert lines[1].startswith("Save that template next to this file")
+    # A package that the strategy file misses is another problem and keeps its own message.
+    (tmp_path / f"{OPTIONS}.py").write_text("import a_package_that_is_missing\n")
+    with pytest.raises(ModuleNotFoundError, match="a_package_that_is_missing"):
+        runpy.run_path(str(tmp_path / f"{RESEARCH}.py"), run_name="__main__")
 
 
 def test_engine_parameter_sweep(capsys):

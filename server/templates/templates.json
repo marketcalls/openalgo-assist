@@ -47,7 +47,7 @@
       ],
       "assumptions": ["It works on the symbol and the interval of the chart you put it on."],
       "limits": [
-        "The /trading page treats the CRYPTO exchange as open around the clock, in UTC. No docs page describes a backtest on a crypto chart yet, so compare the first results with the chart."
+        "The /trading page treats the CRYPTO exchange as open around the clock. The built-in vwap() and session.isFirstBar start its day at midnight in India, not at 00:00 UTC. No docs page describes a backtest on a crypto chart yet, so compare the first results with the chart."
       ]
     },
     "python": {
@@ -112,6 +112,44 @@
       "assumptions": ["NSE session times in IST, product MIS, long only, no leverage.", "The VWAP starts again every session."],
       "limits": ["Many trades: the charges can be larger than the gross profit.", "Python prints a warning about single-bar VWAP periods. It comes from the engine's own trial run and not from your bars."],
       "docs": ["trading-platform/python/indicators/volume.md", "trading-platform/python/backtesting/orders-and-risk.md", "trading-platform/python/backtesting/tutorial/05-intraday.md"]
+    },
+    {
+      "id": "india-supertrend-vwap-options",
+      "title": "Supertrend and VWAP agreement with bought options",
+      "markets": ["india"], "engine": "openalgo", "timeframe": "5-minute bars of the future, closed the same day",
+      "idea": "When Supertrend and the day's VWAP of the NIFTY future both start to point up, buy the call nearest to the price. When both start to point down, buy the put. The size comes from the risk at the stop-loss. A trade ends at the stop-loss, when the two no longer agree, after two hours or at 15:00.",
+      "change_first": ["EXPIRY and PERIODS (the dates in which these contracts traded)", "CAPITAL, RISK_PCT and STOP_PCT (they decide how many lots fit)", "MAX_BARS and MAX_TRADES", "STEP (points between two strikes)"],
+      "requirements": ["5-minute bars of one future, and of a call and a put for every strike it came near: a price range of 1,000 points means 22 options", "1-minute bars of the same contracts for an exact test of the stop-loss. When one of them has none, or did not trade on one of the days, the whole run uses 5-minute bars. The output says which", "Bars of the future from about 7 sessions before the start, for the Supertrend", "For expired contracts: daily and 1-minute bars that were stored in Historify while the contracts traded"],
+      "assumptions": ["The signals come from the future because the index has no volume and so no VWAP.", "Options are only bought, product MIS, whole lots, no leverage. No lot fits the risk: no trade, and the output counts it. With a premium of Rs 500 one lot risks about Rs 4,900, so 1 percent needs an account of about Rs 5 lakh.", "An option without any price in the dates is left out, and the output names it. A signal that needed it is counted as not traded.", "Slippage is 0.5 percent of the premium on each fill. A second table shows double slippage and entries one bar later.", "No trade on the expiry day."],
+      "limits": ["Our tests of this template use made-up prices. It has not been run on real option prices yet.", "A few weeks of one expiry are few trades. Read the result as a first look and not as proof. The template india-options-walk-forward searches the settings and tests them further.", "An option far from its expiry trades thinly. Real fills can be worse than the stress table.", "A price jump can pass the stop-loss, and then the trade can lose more than RISK_PCT.", "The engine cannot sell an option to open: no short straddle and no spread.", "Only monthly expiries work: a weekly one has no future to take the signals from. openalgo 2.4.1 knows the January 2027 contracts from 11 November 2026 on, and refuses those of February 2027 until it has the holiday list of that year.", "In our test one full run with 34 options asked the server about 600 times. The engine spreads these requests, so a run takes minutes and not seconds.", "Implied volatility and open interest are not looked at."],
+      "docs": ["trading-platform/python/backtesting/orders-and-risk.md", "trading-platform/python/backtesting/costs-slippage-and-margin.md", "trading-platform/python/backtesting/support-functions/reference-data.md", "trading-platform/python/indicators/volume.md"]
+    },
+    {
+      "id": "india-options-walk-forward",
+      "title": "Optimization, walk-forward and Monte Carlo for the bought options",
+      "markets": ["india"],
+      "engine": "openalgo",
+      "timeframe": "5-minute bars of the future, closed the same day",
+      "idea": "Three tests of the template india-supertrend-vwap-options. Search the Supertrend settings on the first period only and ask how much of the best one is luck. Pick settings on some days and trade the days after them, again and again. Draw the days and the trades of the plain setting again at random, 1,000 times.",
+      "change_first": ["EXPIRY and PERIODS in the strategy file", "GRID (the values to try)", "FOLDS"],
+      "requirements": [
+        "The template india-supertrend-vwap-options, saved as india-supertrend-vwap-options.py in the same folder. The rules, the contracts, the dates and the costs come from that file",
+        "The same bars as that template, over both periods"
+      ],
+      "assumptions": [
+        "The search sees the first period only, also when it chooses which options to load. Walk-forward and Monte Carlo use both periods.",
+        "Each fold picks the setting with the highest net profit after costs, and starts its tested days with the full capital and no position.",
+        "Monte Carlo tests the setting of the strategy file and not the best one. It draws with repeats: some days or trades come twice in a run and some never. Its drawdown is read after each day or trade, so it can be smaller than the one in the report of the same run."
+      ],
+      "limits": [
+        "Our tests of this template use made-up prices. It has not been run on real option prices yet.",
+        "In our test with made-up prices one expiry gave about 15 trades in each tested part. That is too few to judge, and the output says so.",
+        "When an option has no price at all in one part of a fold, the engine cannot run this fold. The output names the fold, leaves it out of the net profit and shows no efficiency. Fewer FOLDS make longer parts.",
+        "Everything runs in one process. With several, bt.walk_forward of openalgo 2.4.1 does not know the options found at run time and shows 0 trades.",
+        "In our test one run with 20 options asked the server about 460 times. The engine spreads these requests, so a run takes minutes and not seconds.",
+        "Monte Carlo knows only the days and trades it was given. A kind of day that is not among them stays unknown."
+      ],
+      "docs": ["trading-platform/python/backtesting/optimization.md", "trading-platform/python/backtesting/walk-forward.md", "trading-platform/python/backtesting/results-and-reports.md"]
     },
     {
       "id": "india-index-futures-roll",
@@ -255,6 +293,17 @@
       "assumptions": [],
       "limits": ["A study draws and alerts. It places no order and has no backtest.", "A label can come and go while its bar is still open.", "The alert shows on the open chart as a sound and a desktop notification, not in Telegram."],
       "docs": ["web:getting-started/first-strategy", "web:alerts/alerts-in-trading", "web:getting-started/the-editor"]
+    },
+    {
+      "id": "openscript-supertrend-vwap-study",
+      "title": "Supertrend and session VWAP agreement study for the /trading chart",
+      "markets": ["india", "crypto"], "engine": "openscript", "timeframe": "intraday, for example 5 or 15 minutes",
+      "idea": "Draws Supertrend and the VWAP of the day with volume weighted deviation bands, shades the bars where both point the same way, marks and alerts once at the start of each agreement, and skips starts that are already beyond the outer band.",
+      "change_first": ["Supertrend: width in ATRs, and its ATR length", "Outer band in SD, which also decides what counts as a late start", "Bars to wait after the start of the day (fewer on long intervals)"],
+      "requirements": ["A symbol with volume. An index such as NIFTY on NSE_INDEX has none: use its future or a share", "The chart set to the timezone of the exchange (Asia/Kolkata for Indian symbols). Crypto works in any timezone"],
+      "assumptions": ["The day starts at the regular open of the exchange or on a new date, so a Sunday or an evening session gets its own VWAP. On crypto it starts at 00:00 UTC. A setting changes that.", "The first day on the chart is left out, because its first bars may be missing.", "Supertrend runs on from the day before, VWAP and its bands start anew each day."],
+      "limits": ["A study draws and alerts. It places no order and has no backtest, so whether its marks are worth anything is not tested.", "The numbers were compared with a separate calculation on made-up bars, not on a live chart.", "In a sideways market price crosses VWAP often and the marks come one after the other.", "The first 6 bars of a day are not judged. When both agree already by then, the mark comes on the 7th bar, so a trend that goes on can get a new mark every day. An agreement that begins beyond the outer band gets no mark at all, also if price comes back.", "The bands come from bars and not from single trades, so another interval gives slightly other bands.", "Marks and alerts wait for the close of the bar; the shade and the readings can change before it. The alert shows on the open chart as a sound and a desktop notification, not in Telegram."],
+      "docs": ["web:data/sessions-and-time", "web:reference/technical-analysis", "web:alerts/alerts-in-trading", "web:getting-started/the-editor"]
     },
     {
       "id": "openscript-donchian-strategy",

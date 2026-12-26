@@ -4,10 +4,11 @@
  * Both come from code: the command tree and the operations of the openalgo CLI, and the Flow validator, executor and
  * editor of the OpenAlgo server. The build stops when a command or a node type has no entry, or a source changed shape.
  */
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { FLAG_AS_NUMBER } from "../src/flow/settings.ts";
-import { cleanMarkdown, docsUrl, prove, read, SOURCES, writeFolder } from "./lib.ts";
+import { cleanMarkdown, docsUrl, PROJECT, prove, read, SOURCES, writeFolder } from "./lib.ts";
 
 const fail = (message: string): never => {
   throw new Error(message);
@@ -419,7 +420,9 @@ const CONTRACTS = "services/flow_node_contracts.py";
 const EXECUTOR = "services/flow_executor_service.py";
 const PRICE_MONITOR = "services/flow_price_monitor_service.py";
 const SCHEDULER = "services/flow_scheduler_service.py";
+const INDICATORS = "services/indicator_service.py";
 const EDITOR = "frontend/src/lib/flow/constants.ts";
+const OPTION_CHAIN_PAGE = "api-documentation/v1/data-api/option-chain.md";
 const IMPORT_FORMAT = "docs/prompt/flow-import-format.md";
 const NODE_PAGE = "flow-editor/node-reference.md";
 
@@ -606,6 +609,14 @@ const INDIA_OPTIONS =
 const DAILY_BARS = "Write D for daily bars.";
 const SKIPPED = "With marketHoursOnly true a run outside the hours is skipped without an error. A daily workflow at 18:00 needs marketHoursOnly false, or later hours.";
 
+const FIXED_DATE =
+  "A date that you write yourself does not move on: soon after that day the contracts are gone, every run fails, and no message comes. Tell the user to change it, or use the list of dates that the expiry node describes.";
+/** Python's json.loads keeps the last of two equal keys. That is the only way to turn 04-AUG-26 into 04AUG26 in a workflow. */
+const EXPIRY_LIST =
+  'To follow the nearest expiry, keep a list of dates in a variable node: operation parse_json, variableName list, value {"a": {"04-AUG-26": "", "{{exp.data[0]}}": "04AUG26"}, "b": {"11-AUG-26": "", "{{exp.data[0]}}": "11AUG26"}}. ' +
+  "Of two equal keys the last one counts, so {{list.a.04-AUG-26}}{{list.b.11-AUG-26}} is the nearest date without dashes. Put that text into a second variable node with operation set, and use its name in expiryDate. " +
+  "It is empty when the nearest date is not in the list, and then the option node fails and no message comes. Take the dates from the answer of this node in the user's own execution log, and tell the user when the list ends.";
+
 /** Facts of the code that the docs page does not say, each proved below. */
 const NOTES: Record<string, string[]> = {
   start: [SKIPPED],
@@ -615,8 +626,23 @@ const NOTES: Record<string, string[]> = {
     "entering_channel means the same as inside_channel: the price is between priceLower and priceUpper. exiting_channel means the same as outside_channel. crossing is true within 0.1 percent of the price.",
   ],
   history: [`${DAILY_BARS} The dropdown of the editor offers 1d, which most brokers refuse.`, "The editor fills in 5m."],
-  indicator: [DAILY_BARS],
-  barOffset: [DAILY_BARS],
+  indicator: [
+    DAILY_BARS,
+    "vwap is not the VWAP of the day here: it does not start again each morning, but covers all bars that the node loaded, up to 200. No Flow node gives the VWAP of the day. For an alert with it use the OpenScript study openscript-supertrend-vwap-study from get_strategy_templates.",
+  ],
+  barOffset: [
+    DAILY_BARS,
+    "Two of these nodes with offsetBars 0 and 1 give the value now and the value before, also for something that you calculate from several symbols, such as a call plus a put. With both, a message comes once at the crossing and not on every run. A crossing after the last run of a day is never told, so set marketHoursEnd to the close of the exchange (get_market_rules has the hours).",
+    "One symbol can get its newest bar later than another. Before you calculate with bars of two symbols, compare their timestamp in a varCondition, such as {{c0.timestamp}} == {{p0.timestamp}}. Otherwise a price of today is added to one of yesterday in the first run of a day.",
+  ],
+  expiry: ["The dates have dashes, such as 04-AUG-26. optionSymbol, optionChain and syntheticFuture read only 04AUG26, and no node takes the dashes out.", EXPIRY_LIST],
+  optionSymbol: [FIXED_DATE, "Each optionSymbol node asks for the price again, so a call and a put from two nodes can have different strikes. For a straddle use one optionChain node."],
+  optionChain: [
+    FIXED_DATE,
+    "ce and pe have symbol, label, ltp, bid, ask, open, high, low, prev_close, volume, oi, lotsize and tick_size. With strikeCount 1 the at-the-money call and put are {{oc.chain[1].ce.symbol}} and {{oc.chain[1].pe.symbol}}, because one strike below comes first.",
+    "The strike that is at the money now was often not at the money yesterday. So a straddle that is compared with its value one bar before can send the same message again in the first run of the next day. Tell the user.",
+  ],
+  syntheticFuture: [FIXED_DATE],
   placeOrder: [WHOLE_NUMBERS],
   smartOrder: [WHOLE_NUMBERS.replace("anything below 1 fails when the workflow runs", "0.5 becomes 0")],
   splitOrder: [WHOLE_NUMBERS],
@@ -667,7 +693,7 @@ const EXAMPLE = {
   nodes: [
     {
       id: "node_1", type: "start", position: { x: 300, y: 0 },
-      data: { scheduleType: "interval", intervalValue: 5, intervalUnit: "minutes", marketHoursOnly: true, marketHoursStart: "09:15", marketHoursEnd: "15:15", marketHoursExchange: "NSE" },
+      data: { scheduleType: "interval", intervalValue: 5, intervalUnit: "minutes", marketHoursOnly: true, marketHoursStart: "09:15", marketHoursEnd: "15:30", marketHoursExchange: "NSE" },
     },
     {
       id: "node_2", type: "indicator", position: { x: 300, y: 150 },
@@ -695,6 +721,30 @@ const RULES = [
   "A key that no code reads is ignored without a message, so check the names with check_flow_workflow before importing.",
   "On the Flow page choose Import and paste the JSON. The workflow is stored as \"<name> (imported)\" and is not active until you activate it.",
 ];
+
+/** The name of each recipe of the skill in `get_flow_nodes`, and how its heading starts. */
+const RECIPES: Record<string, string> = {
+  "supertrend-adx": "Supertrend turns up in a strong trend",
+  "breakout-retest": "Breakout above yesterday's high",
+  "crypto-supertrend": "Supertrend turns on hourly bars",
+  "price-level": "Price reaches a level",
+  "tradingview-message": "TradingView alert becomes a message",
+  "month-start": "First trading day of the month",
+  "evening-summary": "Market summary in the evening",
+  "option-straddle": "NIFTY straddle in percent",
+};
+
+/** The checked workflows. They are written in the skill only; a client that has just the server gets the same text. */
+async function recipes(): Promise<{ recipe: string; title: string; about: string; workflow: unknown; notes: string }[]> {
+  const page = await readFile(join(PROJECT, "plugin", "skills", "openalgo-flow-builder", "references", "recipes.md"), "utf8");
+  const sections = page.split(/^## \d+\. /m).slice(1);
+  if (sections.length !== Object.keys(RECIPES).length) fail(`the skill has ${sections.length} recipes: give each a name in RECIPES`);
+  return Object.entries(RECIPES).map(([recipe, start]) => {
+    const section = sections.find((one) => one.startsWith(start)) ?? fail(`no recipe of the skill starts with "${start}"`);
+    const [, title, about, json, notes] = /^(.+)\n([\s\S]*?)\n```json\n([\s\S]*?)\n```\n([\s\S]*)$/.exec(section) ?? fail(`the recipe ${recipe} changed shape`);
+    return { recipe, title: title!, about: about!.trim(), workflow: JSON.parse(json!), notes: notes!.trim() };
+  });
+}
 
 /** `{status, data: {ltp, bids: [{price}], ...}}` as a nested object. 0 is a value, 1 is "anything", "..." means more keys. */
 function shape(text: string): unknown {
@@ -780,6 +830,12 @@ async function flow(): Promise<void> {
     { source: "server", file: VALIDATOR, quote: 'strategy = data.get("strategy", "straddle")' },
     { source: "server", file: EXECUTOR, quote: "if isinstance(declared, int) and declared > len(incoming_edges):" },
     { source: "server", file: EXECUTOR, quote: 'default="OFFSET"' },
+    { source: "docs", file: NODE_PAGE, quote: '`{status, message, data: ["04-AUG-26", ...]}`, nearest first' },
+    { source: "server", file: CONTRACTS, quote: 'EXPIRY_DATE_PATTERN = re.compile(r"\\d{2}[A-Z]{3}\\d{2}")' },
+    { source: "server", file: EXECUTOR, quote: "needs a resolved expiryDate in DDMMMYY format before it can run." },
+    { source: "server", file: EXECUTOR, quote: "result = json.loads(var_value)" },
+    { source: "docs", file: OPTION_CHAIN_PAGE, quote: '"label": "ITM2", "ltp": 490, "bid": 490, "ask": 491,' },
+    { source: "docs", file: OPTION_CHAIN_PAGE, quote: "Number of strikes above and below ATM" },
     // Together these make a flag usable: str(True) is no number, but "get" keeps the raw value and "add" makes it one.
     { source: "server", file: EXECUTOR, quote: 'text = self.context.interpolate(str(raw if raw is not None else "")).strip()' },
     { source: "server", file: EXECUTOR, quote: "current = float(self.context.get_variable(var_name, 0))" },
@@ -792,6 +848,9 @@ async function flow(): Promise<void> {
     { source: "server", file: PRICE_MONITOR, quote: 'elif condition in ["entering_channel", "inside_channel"]:' },
     { source: "server", file: PRICE_MONITOR, quote: 'elif condition in ["exiting_channel", "outside_channel"]:' },
     { source: "server", file: SCHEDULER, quote: "return start_minutes <= minutes <= end_minutes" },
+    // Numbers are read as billionths of a second, so all bars fall on one day of 1970, and a VWAP by session never starts again.
+    { source: "server", file: INDICATORS, quote: 'df = df.set_index(pd.to_datetime(df["timestamp"]))' },
+    { source: "server", file: INDICATORS, quote: "return this as **epoch seconds**" },
     { source: "docs", file: NODE_PAGE, quote: "an absent key is read as off" },
     { source: "docs", file: NODE_PAGE, quote: "schedules at the default of one minute" },
     { source: "docs", file: NODE_PAGE, quote: "**A specific stream type with no symbol is refused.**" },
@@ -977,16 +1036,19 @@ async function flow(): Promise<void> {
       wait: executor("WAIT_UNTIL_MAX_SECONDS"),
     },
   });
+  const start = await recipes();
+  for (const one of start) out.set(`recipes/${one.recipe}.json`, one);
   const order = [...new Set([...groups.values()])];
   out.set("index.json", {
     groups: order.map((group) => ({ group, nodes: listed.filter((one) => one.group === group).map(({ group: _, ...one }) => one) })),
+    recipes: start.map(({ recipe, title }) => ({ recipe, title })),
     rules: RULES,
     example: EXAMPLE,
     url: docsUrl("flow-editor/README.md"),
     format_url: docsUrl("flow-editor/json-format.md"),
   });
   await writeFolder("flow", out);
-  console.log(`flow: ${types.length} node types, ${orders.size} of them send, change or cancel orders`);
+  console.log(`flow: ${types.length} node types, ${orders.size} of them send, change or cancel orders, ${start.length} recipes`);
 }
 
 await commandLine();
