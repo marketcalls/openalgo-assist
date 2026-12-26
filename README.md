@@ -20,13 +20,15 @@ Or ask directly:
 - "Write a Python backtest of an RSI strategy on Bitcoin that counts trading fees."
 - "Send me a Telegram message when NIFTY crosses a price. No orders, only the message."
 - "Here is my backtest result. Explain it. Can I trust it?"
+- "Show me the API request for the NIFTY option chain and what comes back. I use Postman, no SDK."
+- "My API request returns 'Invalid openalgo apikey', but the key is right. Why?"
 
 You do not need to know how to code. If you do, you get the exact parameters, the source page and code to build on.
 
 ## What it does and what it does not do
 
-It explains OpenAlgo from its documentation. It writes indicators, signals, scanners, alerts and backtests, and it
-checks OpenScript code and Flow workflows before you use them.
+It explains OpenAlgo from its documentation, also every endpoint of the REST and WebSocket API and the SDKs. It writes
+indicators, signals, scanners, alerts and backtests, and it checks OpenScript code and Flow workflows before you use them.
 
 It is for research and learning:
 
