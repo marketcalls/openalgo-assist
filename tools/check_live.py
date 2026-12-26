@@ -2,8 +2,8 @@
 
     python3 tools/check_live.py                                   the public server
     python3 tools/check_live.py http://127.0.0.1:8788             a server on this computer
-    python3 tools/check_live.py --burst                           also test the limit for too many requests (blocks this
-                                                                  internet address for a minute)
+    python3 tools/check_live.py --burst                           also test the limit for too many requests (300 in ten
+                                                                  seconds, counted roughly by Cloudflare)
 """
 from __future__ import annotations
 
@@ -121,9 +121,18 @@ expect("still alive afterwards", http("/health")[0] == 200)
 if "--burst" in sys.argv:
     from concurrent.futures import ThreadPoolExecutor
     ping = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}).encode()
+    until = time.time() + 20  # the counts of Cloudflare's machines need some seconds to meet
+
+    def flood(_: int) -> list[int]:
+        codes = []
+        while time.time() < until:
+            codes.append(http("/mcp", ping)[0])
+        return codes
     with ThreadPoolExecutor(40) as pool:
-        codes = list(pool.map(lambda _: http("/mcp", ping)[0], range(2000)))
-    expect(f"too many requests are refused ({codes.count(429)} of {len(codes)})", codes.count(429) > 0 and not any(c >= 500 for c in codes), set(codes))
+        codes = [code for some in pool.map(flood, range(40)) for code in some]
+    # Cloudflare counts per machine and only roughly, so refusals are likely and not certain. Errors are never fine.
+    print(f"info  flood of {len(codes)} requests in 20 seconds: {codes.count(429)} refused")
+    expect("a flood causes no errors", set(codes) <= {200, 429}, set(codes))
 
 times = sorted(t for t, _ in slow)
 print(f"--- {len(times)} tool calls: half of them within {1000 * times[len(times) // 2]:.0f} ms, slowest {max(slow)[1]} {1000 * times[-1]:.0f} ms")

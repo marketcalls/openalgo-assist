@@ -109,7 +109,7 @@ async function allowed(request: Request, env: Env): Promise<boolean> {
   }
 }
 
-const busy = () => failure(429, -32000, "Too many requests. Please try again in a minute.", { "retry-after": "60" });
+const busy = () => failure(429, -32000, "Too many requests. Please try again in ten seconds.", { "retry-after": "10" });
 
 /** The name of the called tool for the log. It is the client's text, so anything that is not a plain name is dropped. */
 function toolName(message: unknown): string | null {

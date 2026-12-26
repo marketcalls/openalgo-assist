@@ -27,7 +27,7 @@ def content(path, url: str | None) -> bytes:
         data = data.replace(b"\r\n", b"\n")  # git on Windows may have changed the line ends
     if url and check_plugin.name_in_package(path) == "mcp.json":
         config = json.loads(data)
-        config["mcpServers"]["openalgo"]["url"] = url
+        config["mcpServers"][check_plugin.SERVER_NAME]["url"] = url
         data = (json.dumps(config, indent=2) + "\n").encode()
     return data
 
@@ -60,7 +60,7 @@ def main() -> int:
     with zipfile.ZipFile(TARGET) as archive:
         for entry in archive.infolist():
             print(f"{entry.file_size:>9}  {entry.filename}")
-        address = json.loads(archive.read("mcp.json"))["mcpServers"]["openalgo"]["url"]
+        address = json.loads(archive.read("mcp.json"))["mcpServers"][check_plugin.SERVER_NAME]["url"]
     data = TARGET.read_bytes()
     print(f"{TARGET}\n{len(data)} bytes, SHA-256 {hashlib.sha256(data).hexdigest()}")
     print(f"Server address in the ZIP: {address}" + (" (from --url, only for a test)" if url else ""))

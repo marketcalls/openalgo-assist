@@ -16,7 +16,8 @@
   // An honest question needs less than 0.1 seconds. This stops one that was made to keep the server busy.
   "limits": { "cpu_ms": 1000 },
   // Per network address and Cloudflare location. ChatGPT sends the requests of many people from few addresses.
-  "ratelimits": [{ "name": "LIMITER", "namespace_id": "4201", "simple": { "limit": 1200, "period": 60 } }],
+  // Cloudflare counts roughly, per machine: this slows a flood down, it does not reliably stop one.
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "4201", "simple": { "limit": 300, "period": 10 } }],
   // The privacy text promises: no questions, no network addresses. So only the lines that the Worker writes itself are
   // kept, without Cloudflare's own record of each request.
   "observability": {

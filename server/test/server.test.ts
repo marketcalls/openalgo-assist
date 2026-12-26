@@ -94,7 +94,7 @@ test("limits what one client can ask for", async () => {
   const busy = { ...env, LIMITER: { limit: async () => ({ success: false }) } };
   const answer = await worker.fetch(new Request("https://x.test/mcp", { method: "POST", body: JSON.stringify(ping) }), busy);
   assert.equal(answer.status, 429);
-  assert.equal(answer.headers.get("retry-after"), "60");
+  assert.equal(answer.headers.get("retry-after"), "10");
 });
 
 test("answers a request that is not JSON with a clear error", async () => {
